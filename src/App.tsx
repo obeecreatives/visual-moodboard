@@ -29,10 +29,12 @@ import { Sidebar } from './components/layout/Sidebar';
 import { PipelineView } from './components/views/PipelineView';
 import { BriefView } from './components/views/BriefView';
 import { MoodboardView } from './components/views/MoodboardView';
-import { MockupView } from './components/views/MockupView';
+import { PackagingStudioView } from './components/views/PackagingStudioView';
+import { DielineExportView } from './components/views/DielineExportView';
 import { SceneView } from './components/views/SceneView';
 import { PhotoStudioView } from './components/views/PhotoStudioView';
 import { ClientReviewView } from './components/views/ClientReviewView';
+import { StudioWorkspaceBar } from './components/packaging/StudioWorkspaceBar';
 import { GasCenterModal } from './components/modals/GasCenterModal';
 import { UserManagementModal } from './components/modals/UserManagementModal';
 import { ExportPdfModal } from './components/modals/ExportPdfModal';
@@ -42,10 +44,8 @@ import {
   FileText, 
   Palette, 
   Box, 
-  Layers, 
-  CheckSquare, 
   Check,
-  Camera,
+  Printer,
   Menu
 } from 'lucide-react';
 
@@ -513,6 +513,17 @@ export default function App() {
         {/* Content Canvas */}
         <main className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-5 md:p-6 pb-24 md:pb-8">
           
+          {/* Persistent 3-Tab Brand & Packaging Studio Bar */}
+          {activeBrief && (activeTab === 'mood' || activeTab === 'mockup' || activeTab === 'dieline-studio') && (
+            <StudioWorkspaceBar
+              activeTab={activeTab}
+              onSelectTab={setActiveTab}
+              brief={activeBrief}
+              onUpdateBrief={handleUpdateActiveBrief}
+              onNotify={showToast}
+            />
+          )}
+
           {activeTab === 'pipeline' && (
             <PipelineView
               briefs={briefs}
@@ -543,14 +554,27 @@ export default function App() {
               brief={activeBrief}
               onUpdateBrief={handleUpdateActiveBrief}
               theme={theme}
+              onSwitchTab={setActiveTab}
+              onNotify={showToast}
             />
           )}
 
           {activeTab === 'mockup' && activeBrief && (
-            <MockupView
+            <PackagingStudioView
               brief={activeBrief}
               onUpdateBrief={handleUpdateActiveBrief}
               theme={theme}
+              onSwitchTab={setActiveTab}
+              onNotify={showToast}
+            />
+          )}
+
+          {activeTab === 'dieline-studio' && activeBrief && (
+            <DielineExportView
+              brief={activeBrief}
+              onUpdateBrief={handleUpdateActiveBrief}
+              theme={theme}
+              onNotify={showToast}
             />
           )}
 
@@ -642,16 +666,16 @@ export default function App() {
         </button>
 
         <button
-          onClick={() => setActiveTab('photo-studio')}
+          onClick={() => setActiveTab('dieline-studio')}
           className={`flex flex-col items-center justify-center min-h-[44px] min-w-[44px] px-2 py-1 rounded-xl transition-all ${
-            activeTab === 'photo-studio' 
+            activeTab === 'dieline-studio' 
               ? 'text-white bg-rose-600/25 font-bold ring-1 ring-rose-500/40' 
               : 'hover:text-slate-200'
           }`}
-          aria-label="Photo Studio OS"
+          aria-label="Dieline & Ekspor Cetak"
         >
-          <Camera size={18} className={activeTab === 'photo-studio' ? 'text-rose-400' : 'text-slate-400'} />
-          <span className="text-[10px] mt-0.5 leading-none">Photo</span>
+          <Printer size={18} className={activeTab === 'dieline-studio' ? 'text-rose-400' : 'text-slate-400'} />
+          <span className="text-[10px] mt-0.5 leading-none">Dieline</span>
         </button>
 
         <button

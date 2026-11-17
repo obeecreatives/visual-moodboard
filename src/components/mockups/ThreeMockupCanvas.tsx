@@ -26,6 +26,9 @@ interface ThreeMockupCanvasProps {
   onUpdateConfig: (updated: Partial<MockupConfig>) => void;
   brandName: string;
   theme: 'dark' | 'light';
+  customTextureCanvas?: HTMLCanvasElement | null;
+  customTextureVersion?: number;
+  heightClass?: string;
 }
 
 type StudioLightingPreset = 'studio-soft' | 'warm-amber' | 'clean-white' | 'dramatic-rim';
@@ -34,7 +37,10 @@ export const ThreeMockupCanvas: React.FC<ThreeMockupCanvasProps> = ({
   config,
   onUpdateConfig,
   brandName,
-  theme
+  theme,
+  customTextureCanvas = null,
+  customTextureVersion = 0,
+  heightClass = 'h-[540px] sm:h-[620px]'
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
@@ -293,9 +299,17 @@ export const ThreeMockupCanvas: React.FC<ThreeMockupCanvasProps> = ({
       activeLabelTexRef.current = null;
     }
 
-    // Generate fresh PBR label texture
+    // Generate fresh PBR label texture (prefer full-print customTextureCanvas when provided)
     const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
-    const labelTex = createPackagingLabelTexture(config, config.shape, maxAnisotropy, logoImgElement);
+    let labelTex: THREE.CanvasTexture;
+    if (customTextureCanvas && customTextureCanvas.width > 0 && customTextureCanvas.height > 0) {
+      labelTex = new THREE.CanvasTexture(customTextureCanvas);
+      labelTex.colorSpace = THREE.SRGBColorSpace;
+      labelTex.anisotropy = maxAnisotropy;
+      labelTex.needsUpdate = true;
+    } else {
+      labelTex = createPackagingLabelTexture(config, config.shape, maxAnisotropy, logoImgElement);
+    }
     activeLabelTexRef.current = labelTex;
 
     // Build composite 3-12 part procedural 3D model
@@ -316,7 +330,9 @@ export const ThreeMockupCanvas: React.FC<ThreeMockupCanvasProps> = ({
     config.logoScale,
     config.logoX,
     config.logoY,
-    logoImgElement
+    logoImgElement,
+    customTextureCanvas,
+    customTextureVersion
   ]);
 
   // Sync auto rotate with controls
@@ -327,7 +343,7 @@ export const ThreeMockupCanvas: React.FC<ThreeMockupCanvasProps> = ({
   }, [isAutoRotating]);
 
   return (
-    <div className="relative w-full h-[540px] sm:h-[620px] rounded-3xl overflow-hidden border border-slate-700/80 bg-gradient-to-b from-slate-900 via-slate-950 to-black shadow-2xl select-none">
+    <div className={`relative w-full ${heightClass} rounded-3xl overflow-hidden border border-slate-700/80 bg-gradient-to-b from-slate-900 via-slate-950 to-black shadow-2xl select-none`}>
       
       {/* 3D WebGL Canvas Container */}
       <div 

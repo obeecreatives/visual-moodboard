@@ -144,6 +144,88 @@ export interface PackagingLegalAndContent {
   accClientSignature?: string; // e.g. "Ahmad Fauzi (Owner)"
 }
 
+export type PouchShapeId = 'box-pouch' | 'standup-doypack' | 'tall-gusset';
+
+export type OrnamentStyleId = 'heritage-mandala' | 'botanical-foil' | 'geometric-sash';
+
+export interface PackagingDimensions {
+  widthMm: number;
+  heightMm: number;
+  gussetMm: number;
+  bleedMm: number;
+  safeMarginMm: number;
+  sealMarginMm: number;
+  zipperOffsetMm: number;
+  valveDiameterMm?: number;
+  valveTopOffsetMm?: number;
+}
+
+export interface PackagingThemeColors {
+  canvasBase: string;
+  highlightGrad: string;
+  foilAccent: string;
+  textPrimary: string;
+  textSecondary: string;
+  surfaceDark: string;
+}
+
+export interface PackagingBrandCopy {
+  brandTitle: string;
+  brandSubtitle: string;
+  tagline: string;
+  variantName: string;
+  flavorNotes: string;
+  backStory: string;
+  servingSuggestion: string;
+  ingredients: string;
+  manufacturer: string;
+  certifications: string;
+  ean13Code: string;
+}
+
+export interface PackagingImageBindings {
+  topAtmosphereUrl: string | null;
+  bottomProductUrl: string | null;
+  naturalAccentUrl: string | null;
+  topOpacity: number;
+  bottomOpacity: number;
+  accentOpacity: number;
+}
+
+export interface PackagingComparisonSnapshot {
+  id: string;
+  label: string;
+  pouchShape: PouchShapeId;
+  ornamentStyle: OrnamentStyleId;
+  dimensions: PackagingDimensions;
+  netWeight: string;
+  themeColors: PackagingThemeColors;
+  createdAt: string;
+}
+
+export interface PackagingProject {
+  pouchShape: PouchShapeId;
+  ornamentStyle: OrnamentStyleId;
+  dimensions: PackagingDimensions;
+  netWeight: string;
+  showPrintMarks: boolean;
+  previewMode: 'full' | 'background-only';
+  laminationMaterial: string;
+  spotFinishing: string;
+  themeColors: PackagingThemeColors;
+  brandCopy: PackagingBrandCopy;
+  imageBindings: PackagingImageBindings;
+  comparisonSnapshots?: PackagingComparisonSnapshot[];
+}
+
+export interface MoodNoteItem {
+  id: string;
+  title: string;
+  content: string;
+  category: 'Tagline' | 'Story Belakang' | 'Saran Penyajian' | 'Catatan Rasa' | 'Arahan Visual';
+  createdAt: string;
+}
+
 export interface BriefProject {
   id: string;
   briefNumber: string;         // e.g. "OBEE-2026-001"
@@ -163,6 +245,7 @@ export interface BriefProject {
   visualPhoto: VisualPhotoGuide;
   captionStyle: string;
   notes: string;
+  moodNotes?: MoodNoteItem[];
   palette: string[];
   fontDisplay: string;
   fontBody: string;
@@ -171,6 +254,7 @@ export interface BriefProject {
   mockupConfig: MockupConfig;
   sceneConfig: SceneConfig;
   packagingSpec?: PackagingLegalAndContent;
+  packagingProject?: PackagingProject;
   approvalNotes?: string;
   verifiedBy?: string;
   verifiedAt?: string;
@@ -192,6 +276,7 @@ export type ActiveTab =
   | 'brief'
   | 'mood'
   | 'mockup'
+  | 'dieline-studio'
   | 'scene'
   | 'photo-studio'
   | 'client-review';

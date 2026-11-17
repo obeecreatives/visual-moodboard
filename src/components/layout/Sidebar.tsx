@@ -11,6 +11,7 @@ import {
   Users, 
   Compass,
   Camera,
+  Printer,
   X
 } from 'lucide-react';
 import { ActiveTab, Role } from '../../types';
@@ -58,15 +59,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'mood' as ActiveTab,
-      label: 'Moodboard Studio',
-      subtitle: 'Palet warna, font & pinboard',
+      label: 'Moodboard & Referensi',
+      subtitle: 'Tab 1 • Palet, foto & notes bridge',
       icon: Palette
     },
     {
       id: 'mockup' as ActiveTab,
-      label: 'Mockup Kemasan',
-      subtitle: '17 varian bentuk SVG realistis',
+      label: 'Studio Kemasan & Mockup',
+      subtitle: 'Tab 2 • Full print, pembanding & 3D',
       icon: Box
+    },
+    {
+      id: 'dieline-studio' as ActiveTab,
+      label: 'Dieline & Ekspor Cetak',
+      subtitle: 'Tab 3 • Unwrap, BG murni & SVG kit',
+      icon: Printer
     },
     {
       id: 'scene' as ActiveTab,
