@@ -1,4 +1,6 @@
 import {
+  BrandAuditRecord,
+  BrandBrainProfile,
   BriefProject,
   MoodNoteItem,
   OrnamentStyleId,
@@ -9,6 +11,7 @@ import {
   PouchShapeId,
 } from '../types';
 import { getContrastTextColor, getLuminance, mixColors, normalizeEan13, normalizeHex } from './colorSpecs';
+import { createDefaultBrandBrain } from './brandBrainDefaults';
 
 export interface PouchShapeTemplate {
   id: PouchShapeId;
@@ -288,7 +291,7 @@ export function createDefaultMoodNotes(brief?: Partial<BriefProject>): MoodNoteI
 }
 
 export interface StudioExportPayload {
-  schemaVersion: '2.7-studio';
+  schemaVersion: '2.8-brand-studio';
   exportedAt: string;
   brandName: string;
   clientName: string;
@@ -302,6 +305,8 @@ export interface StudioExportPayload {
   refImages: string[];
   briefProject: BriefProject;
   packagingProject: PackagingProject;
+  brandBrain: BrandBrainProfile;
+  brandAudits: BrandAuditRecord[];
 }
 
 export function buildProjectJsonExport(brief: BriefProject): StudioExportPayload {
@@ -309,9 +314,11 @@ export function buildProjectJsonExport(brief: BriefProject): StudioExportPayload
   const moodNotes = brief.moodNotes && brief.moodNotes.length > 0
     ? brief.moodNotes
     : createDefaultMoodNotes(brief);
+  const brandBrain = brief.brandBrain || createDefaultBrandBrain(brief);
+  const brandAudits = Array.isArray(brief.brandAudits) ? brief.brandAudits : [];
 
   return {
-    schemaVersion: '2.7-studio',
+    schemaVersion: '2.8-brand-studio',
     exportedAt: new Date().toISOString(),
     brandName: brief.brandName,
     clientName: brief.clientName,
@@ -327,8 +334,12 @@ export function buildProjectJsonExport(brief: BriefProject): StudioExportPayload
       ...brief,
       moodNotes,
       packagingProject: pkg,
+      brandBrain,
+      brandAudits,
     },
     packagingProject: pkg,
+    brandBrain,
+    brandAudits,
   };
 }
 
@@ -437,6 +448,19 @@ export function parseImportedProjectJson(rawText: string, currentBrief: BriefPro
       }
     : defaultPkg;
 
+  const rawBrandBrain = (parsed.brandBrain || embeddedBrief.brandBrain) as Partial<BrandBrainProfile> | undefined;
+  const normalizedBrandBrain: BrandBrainProfile = rawBrandBrain && typeof rawBrandBrain === 'object'
+    ? {
+        ...createDefaultBrandBrain(safeFallbackBrief),
+        ...rawBrandBrain,
+      }
+    : (currentBrief.brandBrain || createDefaultBrandBrain(safeFallbackBrief));
+
+  const rawBrandAudits = (parsed.brandAudits || embeddedBrief.brandAudits) as BrandAuditRecord[] | undefined;
+  const normalizedBrandAudits: BrandAuditRecord[] = Array.isArray(rawBrandAudits)
+    ? rawBrandAudits
+    : (currentBrief.brandAudits || []);
+
   return {
     hasPackagingProject,
     updatedBrief: {
@@ -451,6 +475,8 @@ export function parseImportedProjectJson(rawText: string, currentBrief: BriefPro
       moodNotes: mergedMoodNotes,
       refImages: mergedRefImages,
       packagingProject: normalizedPkg,
+      brandBrain: normalizedBrandBrain,
+      brandAudits: normalizedBrandAudits,
       mockupConfig: embeddedBrief.mockupConfig || {
         ...currentBrief.mockupConfig,
         color: normalizedPkg.themeColors.canvasBase,

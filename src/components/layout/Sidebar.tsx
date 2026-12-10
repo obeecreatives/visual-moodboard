@@ -12,6 +12,8 @@ import {
   Compass,
   Camera,
   Printer,
+  Brain,
+  ScanSearch,
   X
 } from 'lucide-react';
 import { ActiveTab, Role } from '../../types';
@@ -56,6 +58,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'Visual Identity',
       subtitle: '7 Personality & acuan foto',
       icon: FileText
+    },
+    {
+      id: 'brand-brain' as ActiveTab,
+      label: 'Brand Brain Klien',
+      subtitle: 'DNA merek, panduan visual & tone',
+      icon: Brain
+    },
+    {
+      id: 'brand-audit' as ActiveTab,
+      label: 'AI Brand Audit',
+      subtitle: 'Analisa visual & lintas kanal',
+      icon: ScanSearch
     },
     {
       id: 'mood' as ActiveTab,

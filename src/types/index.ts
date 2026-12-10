@@ -255,11 +255,103 @@ export interface BriefProject {
   sceneConfig: SceneConfig;
   packagingSpec?: PackagingLegalAndContent;
   packagingProject?: PackagingProject;
+  brandBrain?: BrandBrainProfile;
+  brandAudits?: BrandAuditRecord[];
   approvalNotes?: string;
   verifiedBy?: string;
   verifiedAt?: string;
   slidesUrl?: string;
   pdfUrl?: string;
+}
+
+export type BrandProfileMode = 'business' | 'personal' | 'community';
+
+export interface BrandBrainKnowledgeDoc {
+  id: string;
+  title: string;
+  sourceType: 'brandbook' | 'website' | 'brief' | 'notes';
+  summary: string;
+  addedAt: string;
+}
+
+export interface BrandBrainProfile {
+  profileMode: BrandProfileMode;
+  brandSummary: string;
+  tagline: string;
+  usp: string;
+  brandPromise: string;
+  coreValues: string[];
+  targetAudience: string;
+  audiencePainPoints: string[];
+  competitors: string[];
+  marketDifferentiator: string;
+  toneOfVoice: string;
+  doUseWords: string[];
+  avoidWords: string[];
+  samplePhrases: string[];
+  visualStyleRules: string;
+  photographyDirection: string;
+  visualDonts: string[];
+  primaryColors: string[];
+  typographyDisplay: string;
+  typographyBody: string;
+  logoReferenceUrl: string | null;
+  websiteUrl: string;
+  instagramHandle: string;
+  knowledgeDocs: BrandBrainKnowledgeDoc[];
+  updatedAt: string;
+}
+
+export type BrandAuditChannel =
+  | 'logo'
+  | 'photo'
+  | 'poster'
+  | 'instagram-feed'
+  | 'website'
+  | 'packaging'
+  | 'other';
+
+export type BrandAuditVerdict = 'on-brand' | 'needs-adjustment' | 'off-brand';
+
+export interface BrandAuditDimensionScore {
+  key: 'color' | 'typography' | 'visual-style' | 'identity' | 'tone-copy' | 'audience';
+  label: string;
+  score: number; // 0 - 100
+  note: string;
+}
+
+export interface BrandAuditDeviation {
+  severity: 'high' | 'medium' | 'low';
+  area: string;
+  issue: string;
+  evidence: string;
+}
+
+export interface BrandAuditActionItem {
+  id: string;
+  title: string;
+  detail: string;
+  priority: 'high' | 'medium' | 'low';
+  done: boolean;
+}
+
+export interface BrandAuditRecord {
+  id: string;
+  channel: BrandAuditChannel;
+  assetTitle: string;
+  assetPreviewUrl: string | null;
+  websiteUrl?: string;
+  copyText?: string;
+  overallScore: number; // 0 - 100
+  verdict: BrandAuditVerdict;
+  executiveSummary: string;
+  dimensions: BrandAuditDimensionScore[];
+  detectedColors: string[];
+  strengths: string[];
+  deviations: BrandAuditDeviation[];
+  avoidWordsDetected: string[];
+  actionItems: BrandAuditActionItem[];
+  analyzedAt: string;
 }
 
 export interface GasConfig {
@@ -274,6 +366,8 @@ export interface GasConfig {
 export type ActiveTab = 
   | 'pipeline'
   | 'brief'
+  | 'brand-brain'
+  | 'brand-audit'
   | 'mood'
   | 'mockup'
   | 'dieline-studio'

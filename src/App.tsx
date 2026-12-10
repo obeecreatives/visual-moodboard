@@ -34,6 +34,8 @@ import { DielineExportView } from './components/views/DielineExportView';
 import { SceneView } from './components/views/SceneView';
 import { PhotoStudioView } from './components/views/PhotoStudioView';
 import { ClientReviewView } from './components/views/ClientReviewView';
+import { BrandBrainView } from './components/views/BrandBrainView';
+import { BrandAuditView } from './components/views/BrandAuditView';
 import { StudioWorkspaceBar } from './components/packaging/StudioWorkspaceBar';
 import { GasCenterModal } from './components/modals/GasCenterModal';
 import { UserManagementModal } from './components/modals/UserManagementModal';
@@ -546,6 +548,26 @@ export default function App() {
               brief={activeBrief}
               onUpdateBrief={handleUpdateActiveBrief}
               theme={theme}
+            />
+          )}
+
+          {activeTab === 'brand-brain' && activeBrief && (
+            <BrandBrainView
+              brief={activeBrief}
+              onUpdateBrief={handleUpdateActiveBrief}
+              theme={theme}
+              onSwitchTab={setActiveTab}
+              onNotify={showToast}
+            />
+          )}
+
+          {activeTab === 'brand-audit' && activeBrief && (
+            <BrandAuditView
+              brief={activeBrief}
+              onUpdateBrief={handleUpdateActiveBrief}
+              theme={theme}
+              onSwitchTab={setActiveTab}
+              onNotify={showToast}
             />
           )}
 

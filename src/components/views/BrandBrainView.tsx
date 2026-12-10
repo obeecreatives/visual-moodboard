@@ -1,0 +1,1204 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  ActiveTab,
+  BrandBrainProfile,
+  BrandProfileMode,
+  BriefProject,
+} from '../../types';
+import {
+  compressImageFile,
+  createDefaultBrandBrain,
+  mergeBriefIntoBrandBrain,
+  parseExternalBrandBrainJson,
+} from '../../utils/brandBrainDefaults';
+import {
+  createDefaultPackagingProject,
+  mapPaletteToPackagingTheme,
+} from '../../utils/packagingDefaults';
+import { extractBrandBrainViaAi } from '../../services/brandAiService';
+import { normalizeHex } from '../../utils/colorSpecs';
+import {
+  ArrowRight,
+  Brain,
+  Check,
+  Download,
+  FileText,
+  Globe,
+  Image as ImageIcon,
+  Layers,
+  Loader2,
+  Plus,
+  RefreshCw,
+  ScanSearch,
+  Sparkles,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+
+interface BrandBrainViewProps {
+  brief: BriefProject;
+  onUpdateBrief: (updated: Partial<BriefProject>) => void;
+  theme: 'dark' | 'light';
+  onSwitchTab: (tab: ActiveTab) => void;
+  onNotify: (message: string) => void;
+}
+
+type BrainSectionKey = 'identity' | 'audience' | 'tone' | 'visual' | 'ingest';
+
+const SECTION_TABS: { key: BrainSectionKey; label: string }[] = [
+  { key: 'identity', label: 'Identitas & USP' },
+  { key: 'audience', label: 'Audiens & Pasar' },
+  { key: 'tone', label: 'Tone & Bahasa' },
+  { key: 'visual', label: 'Panduan Visual' },
+  { key: 'ingest', label: 'Ekstrak AI & JSON' },
+];
+
+const PROFILE_MODES: { value: BrandProfileMode; label: string; desc: string }[] = [
+  { value: 'business', label: 'Bisnis / Produk', desc: 'Brand komersial, UMKM, korporat, atau lini produk' },
+  { value: 'personal', label: 'Personal Brand', desc: 'Kreator, konsultan, figur publik, atau founder' },
+  { value: 'community', label: 'Komunitas / Institusi', desc: 'Organisasi, komunitas, sekolah, atau kampanye sosial' },
+];
+
+const FONT_OPTIONS = [
+  'Plus Jakarta Sans',
+  'Outfit',
+  'Bricolage Grotesque',
+  'Manrope',
+  'DM Sans',
+  'Playfair Display',
+  'Fraunces',
+  'Cormorant Garamond',
+  'Lora',
+  'Oswald',
+  'Barlow Condensed',
+  'Space Grotesk',
+  'Public Sans',
+  'JetBrains Mono',
+];
+
+export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
+  brief,
+  onUpdateBrief,
+  theme,
+  onSwitchTab,
+  onNotify,
+}) => {
+  const isDark = theme === 'dark';
+  const brain = useMemo<BrandBrainProfile>(
+    () => brief.brandBrain || createDefaultBrandBrain(brief),
+    [brief]
+  );
+
+  const [activeSection, setActiveSection] = useState<BrainSectionKey>('identity');
+  const [newListInputs, setNewListInputs] = useState<Record<string, string>>({});
+  const [newColorHex, setNewColorHex] = useState('#2F3B25');
+
+  // AI Auto-Extract state
+  const [extractUrl, setExtractUrl] = useState(brain.websiteUrl || '');
+  const [extractText, setExtractText] = useState('');
+  const [extractFile, setExtractFile] = useState<{
+    name: string;
+    base64: string;
+    mimeType: string;
+  } | null>(null);
+  const [isExtracting, setIsExtracting] = useState(false);
+  const [extractError, setExtractError] = useState<string | null>(null);
+
+  const logoInputRef = useRef<HTMLInputElement>(null);
+  const extractFileInputRef = useRef<HTMLInputElement>(null);
+  const jsonImportRef = useRef<HTMLInputElement>(null);
+
+  const updateBrain = (patch: Partial<BrandBrainProfile>) => {
+    const next: BrandBrainProfile = {
+      ...brain,
+      ...patch,
+      updatedAt: new Date().toISOString(),
+    };
+    onUpdateBrief({ brandBrain: next });
+  };
+
+  const completeness = useMemo(() => {
+    const checks = [
+      Boolean(brain.brandSummary.trim()),
+      Boolean(brain.tagline.trim()),
+      Boolean(brain.usp.trim()),
+      brain.coreValues.length > 0,
+      Boolean(brain.targetAudience.trim()),
+      Boolean(brain.toneOfVoice.trim()),
+      brain.doUseWords.length > 0,
+      brain.avoidWords.length > 0,
+      brain.primaryColors.length >= 3,
+      Boolean(brain.visualStyleRules.trim()),
+      Boolean(brain.photographyDirection.trim()),
+      brain.visualDonts.length > 0,
+    ];
+    const done = checks.filter(Boolean).length;
+    return Math.round((done / checks.length) * 100);
+  }, [brain]);
+
+  const handlePullFromBrief = () => {
+    const merged = mergeBriefIntoBrandBrain(brief, brain);
+    onUpdateBrief({ brandBrain: merged });
+    onNotify('Data Brief & Moodboard berhasil ditarik ke Brand Brain.');
+  };
+
+  const handleSyncToStudio = () => {
+    const cleanColors = brain.primaryColors.length > 0 ? brain.primaryColors.map(normalizeHex) : brief.palette;
+    const basePkg = brief.packagingProject || createDefaultPackagingProject(brief);
+    const themeColors = mapPaletteToPackagingTheme(cleanColors);
+
+    onUpdateBrief({
+      palette: cleanColors,
+      fontDisplay: brain.typographyDisplay || brief.fontDisplay,
+      fontBody: brain.typographyBody || brief.fontBody,
+      captionStyle: brain.toneOfVoice || brief.captionStyle,
+      keywords: brain.coreValues.length > 0 ? brain.coreValues : brief.keywords,
+      mockupConfig: {
+        ...brief.mockupConfig,
+        color: themeColors.canvasBase,
+        logo: brain.logoReferenceUrl || brief.mockupConfig.logo,
+        prodTag: brain.tagline || brief.mockupConfig.prodTag,
+        textFont: brain.typographyDisplay || brief.mockupConfig.textFont,
+      },
+      packagingProject: {
+        ...basePkg,
+        themeColors,
+        brandCopy: {
+          ...basePkg.brandCopy,
+          tagline: brain.tagline || basePkg.brandCopy.tagline,
+          backStory: brain.brandSummary || basePkg.brandCopy.backStory,
+        },
+      },
+    });
+    onNotify('Brand Brain disinkronkan ke Moodboard & Studio Kemasan.');
+  };
+
+  const addListItem = (
+    field: 'coreValues' | 'audiencePainPoints' | 'competitors' | 'doUseWords' | 'avoidWords' | 'samplePhrases' | 'visualDonts'
+  ) => {
+    const raw = (newListInputs[field] || '').trim();
+    if (!raw) return;
+    const items = raw
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean);
+    const merged = Array.from(new Set([...brain[field], ...items]));
+    updateBrain({ [field]: merged });
+    setNewListInputs(prev => ({ ...prev, [field]: '' }));
+  };
+
+  const removeListItem = (
+    field: 'coreValues' | 'audiencePainPoints' | 'competitors' | 'doUseWords' | 'avoidWords' | 'samplePhrases' | 'visualDonts',
+    index: number
+  ) => {
+    updateBrain({ [field]: brain[field].filter((_, i) => i !== index) });
+  };
+
+  const handleAddColor = () => {
+    if (brain.primaryColors.length >= 6) {
+      onNotify('Maksimal 6 warna utama dalam Brand Brain.');
+      return;
+    }
+    const hex = normalizeHex(newColorHex);
+    if (!brain.primaryColors.includes(hex)) {
+      updateBrain({ primaryColors: [...brain.primaryColors, hex] });
+    }
+  };
+
+  const handleUpdateColor = (idx: number, val: string) => {
+    const next = [...brain.primaryColors];
+    next[idx] = normalizeHex(val);
+    updateBrain({ primaryColors: next });
+  };
+
+  const handleRemoveColor = (idx: number) => {
+    if (brain.primaryColors.length <= 1) return;
+    updateBrain({ primaryColors: brain.primaryColors.filter((_, i) => i !== idx) });
+  };
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file, 720, 0.9);
+      updateBrain({ logoReferenceUrl: compressed.dataUrl });
+      onNotify('Logo acuan Brand Brain diperbarui.');
+    } catch (err: unknown) {
+      onNotify(err instanceof Error ? err.message : 'Gagal memuat logo.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleExtractFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setExtractError(null);
+    try {
+      if (file.type === 'application/pdf') {
+        if (file.size > 9 * 1024 * 1024) {
+          setExtractError('Ukuran file PDF maksimal 9 MB.');
+          return;
+        }
+        const base64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Gagal membaca file PDF.'));
+          reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+          reader.readAsDataURL(file);
+        });
+        setExtractFile({ name: file.name, base64, mimeType: 'application/pdf' });
+      } else if (file.type.startsWith('image/')) {
+        const compressed = await compressImageFile(file, 1280, 0.85);
+        setExtractFile({ name: file.name, base64: compressed.base64, mimeType: compressed.mimeType });
+      } else {
+        setExtractError('Format yang didukung: PDF, PNG, JPG, atau WEBP.');
+      }
+    } catch (err: unknown) {
+      setExtractError(err instanceof Error ? err.message : 'Gagal membaca lampiran.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleRunAiExtract = async () => {
+    setExtractError(null);
+    if (!extractUrl.trim() && !extractText.trim() && !extractFile) {
+      setExtractError('Isi URL website, tempel catatan/profil usaha, atau unggah file PDF/gambar terlebih dahulu.');
+      return;
+    }
+
+    setIsExtracting(true);
+    try {
+      const res = await extractBrandBrainViaAi({
+        brandName: brief.brandName,
+        category: brief.category,
+        websiteUrl: extractUrl.trim() || undefined,
+        rawText: extractText.trim() || undefined,
+        fileBase64: extractFile?.base64,
+        fileMimeType: extractFile?.mimeType,
+      });
+
+      const ext = res.extracted;
+      if (!ext) throw new Error('Hasil ekstraksi kosong.');
+
+      const validColors = Array.isArray(ext.primaryColors)
+        ? ext.primaryColors
+            .map(String)
+            .filter(c => /^#?[0-9a-fA-F]{3,6}$/.test(c.trim()))
+            .map(normalizeHex)
+            .slice(0, 6)
+        : [];
+
+      const docEntry = {
+        id: `doc_${Date.now()}`,
+        title: extractFile?.name || extractUrl.trim() || 'Catatan Brand Manual',
+        sourceType: extractFile
+          ? ('brandbook' as const)
+          : extractUrl.trim()
+            ? ('website' as const)
+            : ('notes' as const),
+        summary: ext.knowledgeSummary || ext.brandSummary || 'Diekstrak otomatis oleh AI.',
+        addedAt: new Date().toISOString(),
+      };
+
+      updateBrain({
+        profileMode:
+          ext.profileMode === 'personal' || ext.profileMode === 'community' ? ext.profileMode : 'business',
+        brandSummary: ext.brandSummary || brain.brandSummary,
+        tagline: ext.tagline || brain.tagline,
+        usp: ext.usp || brain.usp,
+        brandPromise: ext.brandPromise || brain.brandPromise,
+        coreValues: ext.coreValues && ext.coreValues.length > 0 ? ext.coreValues : brain.coreValues,
+        targetAudience: ext.targetAudience || brain.targetAudience,
+        audiencePainPoints:
+          ext.audiencePainPoints && ext.audiencePainPoints.length > 0
+            ? ext.audiencePainPoints
+            : brain.audiencePainPoints,
+        competitors: ext.competitors && ext.competitors.length > 0 ? ext.competitors : brain.competitors,
+        marketDifferentiator: ext.marketDifferentiator || brain.marketDifferentiator,
+        toneOfVoice: ext.toneOfVoice || brain.toneOfVoice,
+        doUseWords: ext.doUseWords && ext.doUseWords.length > 0 ? ext.doUseWords : brain.doUseWords,
+        avoidWords: ext.avoidWords && ext.avoidWords.length > 0 ? ext.avoidWords : brain.avoidWords,
+        samplePhrases:
+          ext.samplePhrases && ext.samplePhrases.length > 0 ? ext.samplePhrases : brain.samplePhrases,
+        visualStyleRules: ext.visualStyleRules || brain.visualStyleRules,
+        photographyDirection: ext.photographyDirection || brain.photographyDirection,
+        visualDonts: ext.visualDonts && ext.visualDonts.length > 0 ? ext.visualDonts : brain.visualDonts,
+        primaryColors: validColors.length >= 2 ? validColors : brain.primaryColors,
+        typographyDisplay: ext.typographyDisplay || brain.typographyDisplay,
+        typographyBody: ext.typographyBody || brain.typographyBody,
+        websiteUrl: ext.websiteUrl || extractUrl.trim() || brain.websiteUrl,
+        instagramHandle: ext.instagramHandle || brain.instagramHandle,
+        knowledgeDocs: [docEntry, ...brain.knowledgeDocs].slice(0, 12),
+      });
+
+      setExtractFile(null);
+      setExtractText('');
+      onNotify('Brand Brain berhasil diekstrak otomatis dari sumber klien!');
+      setActiveSection('identity');
+    } catch (err: unknown) {
+      setExtractError(err instanceof Error ? err.message : 'Gagal mengekstrak Brand Brain.');
+    } finally {
+      setIsExtracting(false);
+    }
+  };
+
+  const handleExportBrainJson = () => {
+    const payload = {
+      schemaVersion: 'obee-brand-brain-1.0',
+      exportedAt: new Date().toISOString(),
+      brandName: brief.brandName,
+      clientName: brief.clientName,
+      category: brief.category,
+      brandBrain: brain,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const slug = brief.brandName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    a.href = url;
+    a.download = `brand-brain-${slug}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    onNotify('JSON Brand Brain berhasil diunduh.');
+  };
+
+  const handleImportBrainJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const imported = parseExternalBrandBrainJson(text, brief);
+      onUpdateBrief({ brandBrain: imported });
+      onNotify('Brand Brain berhasil diimpor dari file JSON.');
+    } catch (err: unknown) {
+      onNotify(err instanceof Error ? err.message : 'Format JSON Brand Brain tidak valid.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const surfaceClass = isDark
+    ? 'bg-slate-900 border-slate-800 text-slate-100'
+    : 'bg-white border-slate-200 text-slate-900';
+  const subtleSurface = isDark
+    ? 'bg-slate-950/70 border-slate-800 text-slate-200'
+    : 'bg-slate-50 border-slate-200 text-slate-800';
+  const inputClass = isDark
+    ? 'w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-red-500 focus:outline-none'
+    : 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-red-600 focus:outline-none';
+  const mutedText = isDark ? 'text-slate-400' : 'text-slate-500';
+
+  const renderEditableList = (
+    field: 'coreValues' | 'audiencePainPoints' | 'competitors' | 'doUseWords' | 'avoidWords' | 'samplePhrases' | 'visualDonts',
+    label: string,
+    placeholder: string,
+    helper?: string
+  ) => (
+    <div className="space-y-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <label className="text-xs font-semibold">{label}</label>
+        <span className={`text-[11px] font-mono tabular-nums ${mutedText}`}>
+          {brain[field].length} item
+        </span>
+      </div>
+      {helper && <p className={`text-xs ${mutedText}`}>{helper}</p>}
+      <div className="flex gap-2">
+        <input
+          type="text"
+          value={newListInputs[field] || ''}
+          onChange={e => setNewListInputs(prev => ({ ...prev, [field]: e.target.value }))}
+          onKeyDown={e => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              addListItem(field);
+            }
+          }}
+          placeholder={placeholder}
+          className={inputClass}
+        />
+        <button
+          type="button"
+          onClick={() => addListItem(field)}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-700 transition whitespace-nowrap shrink-0"
+        >
+          <Plus size={14} />
+          Tambah
+        </button>
+      </div>
+      {brain[field].length > 0 ? (
+        <ul className={`divide-y rounded-lg border ${isDark ? 'divide-slate-800 border-slate-800 bg-slate-950/50' : 'divide-slate-200 border-slate-200 bg-slate-50/70'}`}>
+          {brain[field].map((item, idx) => (
+            <li key={`${field}-${idx}`} className="flex items-center justify-between gap-3 px-3 py-2 text-xs">
+              <span className="leading-relaxed">{item}</span>
+              <button
+                type="button"
+                onClick={() => removeListItem(field, idx)}
+                className={`p-1 rounded hover:text-red-500 transition shrink-0 ${mutedText}`}
+                aria-label={`Hapus ${item}`}
+              >
+                <Trash2 size={13} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={`text-xs italic ${mutedText}`}>Belum ada entri. Pisahkan dengan koma untuk menambah beberapa sekaligus.</p>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="mx-auto max-w-[1400px] space-y-6">
+      {/* Header Section */}
+      <div className={`rounded-xl border p-5 ${surfaceClass}`}>
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-1">
+            <div className={`flex flex-wrap items-center gap-2 text-xs ${mutedText}`}>
+              <span>{brief.clientName}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums">{brief.briefNumber}</span>
+              <span aria-hidden="true">·</span>
+              <span>Kelengkapan {completeness}%</span>
+            </div>
+            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight">
+              Brand Brain — {brief.brandName}
+            </h1>
+            <p className={`text-xs sm:text-sm max-w-2xl ${mutedText}`}>
+              Pusat aturan identitas, suara merek, dan panduan visual klien yang menjadi acuan resmi untuk Moodboard, Studio Kemasan, dan AI Brand Audit lintas kanal.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handlePullFromBrief}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                isDark
+                  ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <RefreshCw size={14} />
+              Tarik dari Brief
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSyncToStudio}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                isDark
+                  ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <Layers size={14} />
+              Terapkan ke Studio
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSwitchTab('brand-audit')}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 transition whitespace-nowrap shrink-0"
+            >
+              <ScanSearch size={14} />
+              Mulai AI Brand Audit
+            </button>
+          </div>
+        </div>
+
+        {/* Section Tabs */}
+        <div className={`mt-5 flex items-center gap-1 overflow-x-auto border-t pt-4 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+          {SECTION_TABS.map(tab => {
+            const active = activeSection === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveSection(tab.key)}
+                className={`rounded-lg px-3.5 py-2 text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'bg-red-600 text-white'
+                    : isDark
+                      ? 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Main 2-Column Workspace */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+        {/* Left Editor Column */}
+        <div className={`lg:col-span-8 rounded-xl border p-5 sm:p-6 space-y-6 ${surfaceClass}`}>
+          {activeSection === 'identity' && (
+            <div className="space-y-5">
+              <div>
+                <h2 className="text-base font-semibold">01. Inti &amp; Posisi Merek</h2>
+                <p className={`text-xs mt-0.5 ${mutedText}`}>
+                  Fondasi strategi yang menentukan apakah pesan, foto, dan desain di kanal publikasi benar-benar merepresentasikan klien.
+                </p>
+              </div>
+
+              {/* Profile Mode */}
+              <div className="space-y-2">
+                <label className="text-xs font-semibold">Tipe Entitas Brand</label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {PROFILE_MODES.map(m => {
+                    const selected = brain.profileMode === m.value;
+                    return (
+                      <button
+                        key={m.value}
+                        type="button"
+                        onClick={() => updateBrain({ profileMode: m.value })}
+                        className={`rounded-lg border p-3 text-left transition ${
+                          selected
+                            ? 'border-red-500 bg-red-600/10'
+                            : isDark
+                              ? 'border-slate-800 bg-slate-950/50 hover:border-slate-700'
+                              : 'border-slate-200 bg-slate-50 hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold">{m.label}</span>
+                          {selected && <Check size={14} className="text-red-500" />}
+                        </div>
+                        <p className={`mt-1 text-[11px] leading-snug ${mutedText}`}>{m.desc}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold">Tagline Resmi</label>
+                  <input
+                    type="text"
+                    value={brain.tagline}
+                    onChange={e => updateBrain({ tagline: e.target.value })}
+                    placeholder="Contoh: Murni dari Hutan Tropis Nusantara"
+                    className={inputClass}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold">Website &amp; Instagram Utama</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={brain.websiteUrl}
+                      onChange={e => updateBrain({ websiteUrl: e.target.value })}
+                      placeholder="https://brand.id"
+                      className={inputClass}
+                    />
+                    <input
+                      type="text"
+                      value={brain.instagramHandle}
+                      onChange={e => updateBrain({ instagramHandle: e.target.value })}
+                      placeholder="@brandhandle"
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold">Ringkasan Identitas Brand</label>
+                <textarea
+                  rows={3}
+                  value={brain.brandSummary}
+                  onChange={e => updateBrain({ brandSummary: e.target.value })}
+                  placeholder="Jelaskan jati diri brand, kategori produk/jasa, dan karakter utamanya..."
+                  className={inputClass}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold">Keunggulan Unik (USP)</label>
+                  <textarea
+                    rows={3}
+                    value={brain.usp}
+                    onChange={e => updateBrain({ usp: e.target.value })}
+                    placeholder="Apa nilai pembeda paling kuat dibanding produk sejenis?"
+                    className={inputClass}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold">Janji Merek (Brand Promise)</label>
+                  <textarea
+                    rows={3}
+                    value={brain.brandPromise}
+                    onChange={e => updateBrain({ brandPromise: e.target.value })}
+                    placeholder="Pengalaman atau hasil apa yang selalu dijanjikan kepada pelanggan?"
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+
+              {renderEditableList(
+                'coreValues',
+                'Nilai Inti (Core Values)',
+                'Contoh: Murni, Transparan, Ramah Lingkungan',
+                'Nilai ini digunakan AI untuk mengukur apakah nuansa visual & pesan terasa otentik.'
+              )}
+            </div>
+          )}
+
+          {activeSection === 'audience' && (
+            <div className="space-y-5">
+              <div>
+                <h2 className="text-base font-semibold">02. Target Audiens &amp; Konteks Pasar</h2>
+                <p className={`text-xs mt-0.5 ${mutedText}`}>
+                  Digunakan AI saat menilai apakah poster, feed Instagram, atau halaman website relevan dengan audiens yang dituju.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold">Profil Audiens Utama</label>
+                <textarea
+                  rows={3}
+                  value={brain.targetAudience}
+                  onChange={e => updateBrain({ targetAudience: e.target.value })}
+                  placeholder="Usia, daya beli, gaya hidup, kebiasaan belanja, dan ekspektasi visual audiens..."
+                  className={inputClass}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold">Posisi &amp; Pembeda di Pasar</label>
+                <textarea
+                  rows={3}
+                  value={brain.marketDifferentiator}
+                  onChange={e => updateBrain({ marketDifferentiator: e.target.value })}
+                  placeholder="Bagaimana brand ini harus terlihat berbeda dari kompetitor di rak toko maupun media sosial?"
+                  className={inputClass}
+                />
+              </div>
+
+              {renderEditableList(
+                'audiencePainPoints',
+                'Masalah & Kebutuhan Audiens (Pain Points)',
+                'Contoh: Khawatir produk campuran gula, Bingung memilih produk asli'
+              )}
+
+              {renderEditableList(
+                'competitors',
+                'Kompetitor Pembanding',
+                'Contoh: Brand A, Brand B (opsional)'
+              )}
+            </div>
+          )}
+
+          {activeSection === 'tone' && (
+            <div className="space-y-5">
+              <div>
+                <h2 className="text-base font-semibold">03. Suara Merek (Tone of Voice)</h2>
+                <p className={`text-xs mt-0.5 ${mutedText}`}>
+                  Aturan komunikasi verbal untuk mengecek headline poster, caption Instagram, copy kemasan, dan teks website.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold">Karakter &amp; Gaya Bahasa</label>
+                <textarea
+                  rows={3}
+                  value={brain.toneOfVoice}
+                  onChange={e => updateBrain({ toneOfVoice: e.target.value })}
+                  placeholder="Contoh: Hangat, edukatif, terpercaya, elegan tanpa kaku..."
+                  className={inputClass}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {renderEditableList(
+                  'doUseWords',
+                  'Kata & Gaya Dianjurkan (Do Use)',
+                  'Contoh: murni, panen alami, artisan, teruji',
+                  'Diksi yang memperkuat citra merek.'
+                )}
+
+                {renderEditableList(
+                  'avoidWords',
+                  'Kata & Gaya Dilarang (Avoid Words)',
+                  'Contoh: murahan, diskon gila, abal-abal, lebay',
+                  'AI Audit akan otomatis menandai pelanggaran jika kata ini muncul di materi.'
+                )}
+              </div>
+
+              {renderEditableList(
+                'samplePhrases',
+                'Contoh Kalimat Khas Brand',
+                'Contoh: Dipanen langsung dari hutan tropis tanpa proses pemanasan berlebih.'
+              )}
+            </div>
+          )}
+
+          {activeSection === 'visual' && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-base font-semibold">04. Aturan Identitas Visual</h2>
+                <p className={`text-xs mt-0.5 ${mutedText}`}>
+                  Standar palet warna, tipografi, logo acuan, dan arah fotografi yang diperiksa secara visual oleh Gemini multimodal.
+                </p>
+              </div>
+
+              {/* Official Palette */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-semibold">Palet Warna Resmi (HEX)</label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={newColorHex}
+                      onChange={e => setNewColorHex(e.target.value)}
+                      className="h-8 w-8 cursor-pointer rounded border border-slate-700 bg-transparent"
+                      aria-label="Pilih warna baru"
+                    />
+                    <input
+                      type="text"
+                      value={newColorHex}
+                      onChange={e => setNewColorHex(e.target.value)}
+                      className={`${inputClass} w-28 font-mono text-xs uppercase`}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddColor}
+                      className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700 whitespace-nowrap shrink-0"
+                    >
+                      <Plus size={13} />
+                      Tambah
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
+                  {brain.primaryColors.map((hex, idx) => (
+                    <div
+                      key={`${hex}-${idx}`}
+                      className={`rounded-lg border p-2 space-y-2 ${subtleSurface}`}
+                    >
+                      <div
+                        className="h-12 w-full rounded-md border border-black/15"
+                        style={{ backgroundColor: hex }}
+                      />
+                      <div className="flex items-center justify-between gap-1">
+                        <input
+                          type="color"
+                          value={hex}
+                          onChange={e => handleUpdateColor(idx, e.target.value)}
+                          className="h-5 w-5 cursor-pointer rounded border-0 bg-transparent"
+                          aria-label={`Ubah warna ${idx + 1}`}
+                        />
+                        <span className="font-mono text-[11px] tabular-nums uppercase">{hex}</span>
+                        {brain.primaryColors.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveColor(idx)}
+                            className={`hover:text-red-500 ${mutedText}`}
+                            aria-label="Hapus warna"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Typography & Logo Reference */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold">Tipografi Display / Judul</label>
+                    <select
+                      value={brain.typographyDisplay}
+                      onChange={e => updateBrain({ typographyDisplay: e.target.value })}
+                      className={inputClass}
+                    >
+                      {!FONT_OPTIONS.includes(brain.typographyDisplay) && (
+                        <option value={brain.typographyDisplay}>{brain.typographyDisplay}</option>
+                      )}
+                      {FONT_OPTIONS.map(f => (
+                        <option key={f} value={f}>{f}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold">Tipografi Body / Teks</label>
+                    <select
+                      value={brain.typographyBody}
+                      onChange={e => updateBrain({ typographyBody: e.target.value })}
+                      className={inputClass}
+                    >
+                      {!FONT_OPTIONS.includes(brain.typographyBody) && (
+                        <option value={brain.typographyBody}>{brain.typographyBody}</option>
+                      )}
+                      {FONT_OPTIONS.map(f => (
+                        <option key={f} value={f}>{f}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Official Logo Reference */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold">Logo Acuan Resmi (Pembanding Audit AI)</label>
+                  <div className={`flex items-center gap-3 rounded-lg border p-3 ${subtleSurface}`}>
+                    <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-lg border border-slate-700/40 bg-slate-800/40 shrink-0">
+                      {brain.logoReferenceUrl ? (
+                        <img
+                          src={brain.logoReferenceUrl}
+                          alt={`Logo acuan ${brief.brandName}`}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-contain p-1"
+                        />
+                      ) : (
+                        <ImageIcon size={20} className={mutedText} />
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0 space-y-2">
+                      <p className={`text-[11px] leading-snug ${mutedText}`}>
+                        Jika diunggah, AI akan membandingkan langsung penggunaan logo pada poster, kemasan, IG, dan website terhadap logo resmi ini.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <input
+                          ref={logoInputRef}
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          onChange={handleLogoUpload}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => logoInputRef.current?.click()}
+                          className="inline-flex items-center gap-1 rounded-md bg-slate-800 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-slate-700"
+                        >
+                          <Upload size={12} />
+                          Unggah Logo
+                        </button>
+                        {brain.logoReferenceUrl && (
+                          <button
+                            type="button"
+                            onClick={() => updateBrain({ logoReferenceUrl: null })}
+                            className={`rounded-md px-2 py-1.5 text-[11px] hover:text-red-500 ${mutedText}`}
+                          >
+                            Hapus
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold">Aturan Gaya Visual &amp; Komposisi</label>
+                <textarea
+                  rows={3}
+                  value={brain.visualStyleRules}
+                  onChange={e => updateBrain({ visualStyleRules: e.target.value })}
+                  placeholder="Contoh: Minimalis modern dengan ruang kosong lapang, garis tipis presisi, hindari efek glow..."
+                  className={inputClass}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold">Arah Fotografi &amp; Mood Pencahayaan</label>
+                <textarea
+                  rows={3}
+                  value={brain.photographyDirection}
+                  onChange={e => updateBrain({ photographyDirection: e.target.value })}
+                  placeholder="Contoh: Natural daylight lembut, properti kayu/linen earth-tone, fokus tajam pada tekstur produk..."
+                  className={inputClass}
+                />
+              </div>
+
+              {renderEditableList(
+                'visualDonts',
+                'Larangan Visual (Visual Don\'ts)',
+                'Contoh: Hindari warna neon, Jangan letakkan teks gelap di atas foto gelap',
+                'Setiap pelanggaran dari daftar ini akan langsung disorot pada hasil audit.'
+              )}
+            </div>
+          )}
+
+          {activeSection === 'ingest' && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-base font-semibold">05. Ekstrak Otomatis dengan AI &amp; Impor JSON</h2>
+                <p className={`text-xs mt-0.5 ${mutedText}`}>
+                  Percepat penyusunan Brand Brain klien dari website resmi, dokumen brandbook PDF, contoh gambar panduan, atau file JSON yang sudah ada.
+                </p>
+              </div>
+
+              {/* AI Auto-Extract Form */}
+              <div className={`rounded-xl border p-4 space-y-4 ${subtleSurface}`}>
+                <div className="flex items-center gap-2">
+                  <Sparkles size={16} className="text-red-500" />
+                  <h3 className="text-sm font-semibold">AI Auto-Extract Brand Brain</h3>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold">URL Website Klien (Opsional)</label>
+                  <div className="flex items-center gap-2">
+                    <Globe size={15} className={mutedText} />
+                    <input
+                      type="url"
+                      value={extractUrl}
+                      onChange={e => setExtractUrl(e.target.value)}
+                      placeholder="https://contohbrand.id"
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold">Unggah Brandbook PDF / Gambar Referensi Identitas (Opsional)</label>
+                  <input
+                    ref={extractFileInputRef}
+                    type="file"
+                    accept="application/pdf,image/png,image/jpeg,image/webp"
+                    onChange={handleExtractFileSelect}
+                    className="hidden"
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => extractFileInputRef.current?.click()}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                        isDark
+                          ? 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
+                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <Upload size={14} />
+                      Pilih PDF / Gambar
+                    </button>
+                    {extractFile && (
+                      <div className="flex items-center gap-2 text-xs">
+                        <FileText size={14} className="text-red-500" />
+                        <span className="truncate max-w-[220px]">{extractFile.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => setExtractFile(null)}
+                          className={`hover:text-red-500 ${mutedText}`}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold">Tempel Profil Usaha / Catatan Wawancara Klien (Opsional)</label>
+                  <textarea
+                    rows={4}
+                    value={extractText}
+                    onChange={e => setExtractText(e.target.value)}
+                    placeholder="Tempel company profile, hasil brief WhatsApp klien, atau catatan brand guidelines..."
+                    className={inputClass}
+                  />
+                </div>
+
+                {extractError && (
+                  <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+                    {extractError}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={isExtracting}
+                  onClick={handleRunAiExtract}
+                  className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 transition"
+                >
+                  {isExtracting ? (
+                    <>
+                      <Loader2 size={14} className="animate-spin" />
+                      Mengekstrak DNA Brand...
+                    </>
+                  ) : (
+                    <>
+                      <Brain size={14} />
+                      Ekstrak &amp; Isi Brand Brain dengan AI
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {/* JSON Interoperability */}
+              <div className={`rounded-xl border p-4 space-y-3 ${subtleSurface}`}>
+                <h3 className="text-sm font-semibold">Impor &amp; Ekspor JSON Brand Brain</h3>
+                <p className={`text-xs ${mutedText}`}>
+                  Mendukung file JSON Brand Brain dari studio ini maupun format JSON Brand Brain eksternal (termasuk backup MARKETEAM).
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    ref={jsonImportRef}
+                    type="file"
+                    accept="application/json,.json"
+                    onChange={handleImportBrainJson}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => jsonImportRef.current?.click()}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium transition ${
+                      isDark
+                        ? 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
+                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Upload size={14} />
+                    Impor JSON Brand Brain
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportBrainJson}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium transition ${
+                      isDark
+                        ? 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
+                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Download size={14} />
+                    Unduh JSON Brand Brain
+                  </button>
+                </div>
+              </div>
+
+              {/* Knowledge History */}
+              {brain.knowledgeDocs.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-semibold">Riwayat Sumber Pengetahuan Brand</h3>
+                  <ul className={`divide-y rounded-lg border ${isDark ? 'divide-slate-800 border-slate-800' : 'divide-slate-200 border-slate-200'}`}>
+                    {brain.knowledgeDocs.map(doc => (
+                      <li key={doc.id} className="flex items-start justify-between gap-3 p-3 text-xs">
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="font-medium truncate">{doc.title}</div>
+                          <p className={`text-[11px] leading-relaxed ${mutedText}`}>{doc.summary}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateBrain({
+                              knowledgeDocs: brain.knowledgeDocs.filter(d => d.id !== doc.id),
+                            })
+                          }
+                          className={`p-1 hover:text-red-500 shrink-0 ${mutedText}`}
+                          aria-label="Hapus sumber"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Right Live Brand Brain Summary Column */}
+        <aside className={`lg:col-span-4 rounded-xl border p-5 space-y-5 lg:sticky lg:top-20 ${surfaceClass}`}>
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold">Ringkasan DNA Brand</h3>
+            <span className="font-mono text-xs font-semibold tabular-nums text-red-500">
+              {completeness}% siap
+            </span>
+          </div>
+
+          <div className={`h-1.5 w-full overflow-hidden rounded-full ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
+            <div
+              className="h-full bg-red-600 transition-all duration-300"
+              style={{ width: `${completeness}%` }}
+            />
+          </div>
+
+          {/* Logo + Tagline Snapshot */}
+          <div className={`flex items-center gap-3 rounded-lg border p-3 ${subtleSurface}`}>
+            <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-lg bg-slate-800/50 shrink-0">
+              {brain.logoReferenceUrl ? (
+                <img
+                  src={brain.logoReferenceUrl}
+                  alt={brief.brandName}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-contain p-1"
+                />
+              ) : (
+                <Brain size={18} className="text-red-500" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold truncate">{brief.brandName}</div>
+              <p className={`text-xs truncate ${mutedText}`}>{brain.tagline || 'Tagline belum diisi'}</p>
+            </div>
+          </div>
+
+          {/* Color Strip */}
+          <div className="space-y-1.5">
+            <div className={`text-[11px] font-medium ${mutedText}`}>Palet Resmi</div>
+            <div className="flex h-8 w-full overflow-hidden rounded-lg border border-black/15">
+              {brain.primaryColors.map((hex, i) => (
+                <div
+                  key={`${hex}-${i}`}
+                  title={hex}
+                  className="flex-1"
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+            </div>
+            <div className={`flex flex-wrap gap-x-2 gap-y-0.5 font-mono text-[10px] tabular-nums ${mutedText}`}>
+              {brain.primaryColors.map((hex, i) => (
+                <span key={`${hex}-lbl-${i}`}>{hex}</span>
+              ))}
+            </div>
+          </div>
+
+          {/* Typography & Tone Snapshot */}
+          <div className={`space-y-3 border-t pt-4 text-xs ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+            <div className="flex items-center justify-between gap-2">
+              <span className={mutedText}>Tipografi</span>
+              <span className="font-medium text-right">
+                {brain.typographyDisplay} / {brain.typographyBody}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className={mutedText}>Kata Dianjurkan</span>
+              <span className="font-mono tabular-nums font-medium">{brain.doUseWords.length} aturan</span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className={mutedText}>Kata Dilarang</span>
+              <span className="font-mono tabular-nums font-medium">{brain.avoidWords.length} aturan</span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className={mutedText}>Larangan Visual</span>
+              <span className="font-mono tabular-nums font-medium">{brain.visualDonts.length} aturan</span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className={mutedText}>Riwayat Audit AI</span>
+              <span className="font-mono tabular-nums font-medium">{(brief.brandAudits || []).length} aset</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onSwitchTab('brand-audit')}
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-red-700 transition"
+          >
+            <span>Uji Aset di AI Brand Audit</span>
+            <ArrowRight size={14} />
+          </button>
+        </aside>
+      </div>
+    </div>
+  );
+};
