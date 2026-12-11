@@ -4,20 +4,25 @@ import {
   BrandBrainProfile,
   BrandProfileMode,
   BriefProject,
+  MoodNoteItem,
+  PackagingValueProposition,
 } from '../../types';
 import {
   compressImageFile,
   createDefaultBrandBrain,
+  createDefaultPackagingVP,
   mergeBriefIntoBrandBrain,
   parseExternalBrandBrainJson,
 } from '../../utils/brandBrainDefaults';
 import {
+  createDefaultMoodNotes,
   createDefaultPackagingProject,
   mapPaletteToPackagingTheme,
 } from '../../utils/packagingDefaults';
 import { extractBrandBrainViaAi } from '../../services/brandAiService';
 import { normalizeHex } from '../../utils/colorSpecs';
 import {
+  AlertTriangle,
   ArrowRight,
   Brain,
   Check,
@@ -27,9 +32,11 @@ import {
   Image as ImageIcon,
   Layers,
   Loader2,
+  Package,
   Plus,
   RefreshCw,
   ScanSearch,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
@@ -43,10 +50,11 @@ interface BrandBrainViewProps {
   onNotify: (message: string) => void;
 }
 
-type BrainSectionKey = 'identity' | 'audience' | 'tone' | 'visual' | 'ingest';
+type BrainSectionKey = 'identity' | 'packaging-vp' | 'audience' | 'tone' | 'visual' | 'ingest';
 
 const SECTION_TABS: { key: BrainSectionKey; label: string }[] = [
   { key: 'identity', label: 'Identitas & USP' },
+  { key: 'packaging-vp', label: 'VP Kemasan & Visual' },
   { key: 'audience', label: 'Audiens & Pasar' },
   { key: 'tone', label: 'Tone & Bahasa' },
   { key: 'visual', label: 'Panduan Visual' },
@@ -76,6 +84,8 @@ const FONT_OPTIONS = [
   'JetBrains Mono',
 ];
 
+const CLICHE_HOOK_WORDS = ['terbaik', 'berkualitas', 'pilihan tepat', 'nomor satu', 'no 1', 'no. 1', 'sempurna'];
+
 export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
   brief,
   onUpdateBrief,
@@ -88,6 +98,10 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
     () => brief.brandBrain || createDefaultBrandBrain(brief),
     [brief]
   );
+  const packagingVP = useMemo<PackagingValueProposition>(
+    () => brain.packagingVP || createDefaultPackagingVP(brief),
+    [brain.packagingVP, brief]
+  );
 
   const [activeSection, setActiveSection] = useState<BrainSectionKey>('identity');
   const [newListInputs, setNewListInputs] = useState<Record<string, string>>({});
@@ -96,6 +110,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
   // AI Auto-Extract state
   const [extractUrl, setExtractUrl] = useState(brain.websiteUrl || '');
   const [extractText, setExtractText] = useState('');
+  const [includeActiveBrief, setIncludeActiveBrief] = useState(true);
   const [extractFile, setExtractFile] = useState<{
     name: string;
     base64: string;
@@ -117,6 +132,10 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
     onUpdateBrief({ brandBrain: next });
   };
 
+  const updatePackagingVP = (updater: (prev: PackagingValueProposition) => PackagingValueProposition) => {
+    updateBrain({ packagingVP: updater(packagingVP) });
+  };
+
   const completeness = useMemo(() => {
     const checks = [
       Boolean(brain.brandSummary.trim()),
@@ -129,23 +148,89 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
       brain.avoidWords.length > 0,
       brain.primaryColors.length >= 3,
       Boolean(brain.visualStyleRules.trim()),
-      Boolean(brain.photographyDirection.trim()),
-      brain.visualDonts.length > 0,
+      Boolean(packagingVP.frontOfPack.primaryHook.trim()),
+      Boolean(packagingVP.backOfPack.ethicsDisclaimer.trim()),
     ];
     const done = checks.filter(Boolean).length;
     return Math.round((done / checks.length) * 100);
-  }, [brain]);
+  }, [brain, packagingVP]);
+
+  const hookWordCount = useMemo(() => {
+    return packagingVP.frontOfPack.primaryHook
+      .replace(/[·|•—–-]+/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean).length;
+  }, [packagingVP.frontOfPack.primaryHook]);
+
+  const detectedClicheInHook = useMemo(() => {
+    const lower = packagingVP.frontOfPack.primaryHook.toLowerCase();
+    return CLICHE_HOOK_WORDS.filter(w => lower.includes(w));
+  }, [packagingVP.frontOfPack.primaryHook]);
 
   const handlePullFromBrief = () => {
     const merged = mergeBriefIntoBrandBrain(brief, brain);
-    onUpdateBrief({ brandBrain: merged });
-    onNotify('Data Brief & Moodboard berhasil ditarik ke Brand Brain.');
+    onUpdateBrief({
+      brandBrain: {
+        ...merged,
+        packagingVP: createDefaultPackagingVP(brief),
+      },
+    });
+    onNotify('Data Brief, Legalitas & Moodboard berhasil ditarik ke Brand Brain.');
   };
 
-  const handleSyncToStudio = () => {
+  const handleSyncToStudio = (includeVpToMoodboard = true) => {
     const cleanColors = brain.primaryColors.length > 0 ? brain.primaryColors.map(normalizeHex) : brief.palette;
     const basePkg = brief.packagingProject || createDefaultPackagingProject(brief);
     const themeColors = mapPaletteToPackagingTheme(cleanColors);
+
+    const existingMoodNotes =
+      brief.moodNotes && brief.moodNotes.length > 0
+        ? brief.moodNotes
+        : createDefaultMoodNotes(brief);
+
+    const now = new Date().toISOString();
+    const vpMoodNotes: MoodNoteItem[] = includeVpToMoodboard
+      ? [
+          {
+            id: 'vp-hook-front',
+            title: 'VP Panel Depan — Hook 3 Detik Pertama',
+            content: `${packagingVP.frontOfPack.primaryHook}\nBukti Teknis: ${packagingVP.frontOfPack.technicalProof}`,
+            category: 'Tagline',
+            createdAt: now,
+          },
+          {
+            id: 'vp-story-back',
+            title: 'VP Panel Belakang & Batas Etika',
+            content: `${packagingVP.vpOneLiner}\n\nDisclaimer: ${packagingVP.backOfPack.ethicsDisclaimer}`,
+            category: 'Story Belakang',
+            createdAt: now,
+          },
+          {
+            id: 'vp-usage-back',
+            title: 'Cara Pakai Terukur (Back-of-Pack)',
+            content: packagingVP.backOfPack.measuredUsageSteps.join('\n'),
+            category: 'Saran Penyajian',
+            createdAt: now,
+          },
+          {
+            id: 'vp-segments-guide',
+            title: 'Pemisahan Segmen Kemasan (1 SKU = 1 Fokus)',
+            content: `Retail: ${packagingVP.segments.retail}\nHampers: ${packagingVP.segments.giftHampers}\nB2B: ${packagingVP.segments.b2bWholesale}`,
+            category: 'Arahan Visual',
+            createdAt: now,
+          },
+        ]
+      : [];
+
+    const vpIds = new Set(vpMoodNotes.map(n => n.id));
+    const mergedMoodNotes = includeVpToMoodboard
+      ? [...vpMoodNotes, ...existingMoodNotes.filter(n => !vpIds.has(n.id))]
+      : existingMoodNotes;
+
+    const cleanCerts = packagingVP.frontOfPack.trustBadgeSlots
+      .filter(Boolean)
+      .join(' · ');
 
     onUpdateBrief({
       palette: cleanColors,
@@ -153,24 +238,33 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
       fontBody: brain.typographyBody || brief.fontBody,
       captionStyle: brain.toneOfVoice || brief.captionStyle,
       keywords: brain.coreValues.length > 0 ? brain.coreValues : brief.keywords,
+      moodNotes: mergedMoodNotes,
       mockupConfig: {
         ...brief.mockupConfig,
         color: themeColors.canvasBase,
         logo: brain.logoReferenceUrl || brief.mockupConfig.logo,
-        prodTag: brain.tagline || brief.mockupConfig.prodTag,
+        prodTag: packagingVP.frontOfPack.primaryHook || brain.tagline || brief.mockupConfig.prodTag,
         textFont: brain.typographyDisplay || brief.mockupConfig.textFont,
       },
       packagingProject: {
         ...basePkg,
+        netWeight:
+          packagingVP.frontOfPack.netWeightSlot.replace(/^Netto\s*:\s*/i, '').trim() ||
+          basePkg.netWeight,
         themeColors,
         brandCopy: {
           ...basePkg.brandCopy,
-          tagline: brain.tagline || basePkg.brandCopy.tagline,
-          backStory: brain.brandSummary || basePkg.brandCopy.backStory,
+          tagline: packagingVP.frontOfPack.primaryHook || brain.tagline || basePkg.brandCopy.tagline,
+          flavorNotes: packagingVP.frontOfPack.technicalProof || basePkg.brandCopy.flavorNotes,
+          backStory: `${packagingVP.vpOneLiner}\n${packagingVP.backOfPack.ethicsDisclaimer}`.trim(),
+          servingSuggestion:
+            packagingVP.backOfPack.measuredUsageSteps.join(' · ') ||
+            basePkg.brandCopy.servingSuggestion,
+          certifications: cleanCerts || basePkg.brandCopy.certifications,
         },
       },
     });
-    onNotify('Brand Brain disinkronkan ke Moodboard & Studio Kemasan.');
+    onNotify('Brand Brain & VP Kemasan disinkronkan ke Moodboard dan Studio Kemasan.');
   };
 
   const addListItem = (
@@ -192,6 +286,74 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
     index: number
   ) => {
     updateBrain({ [field]: brain[field].filter((_, i) => i !== index) });
+  };
+
+  const addVpListItem = (
+    target: 'trustBadgeSlots' | 'measuredUsageSteps' | 'verificationFlags'
+  ) => {
+    const raw = (newListInputs[target] || '').trim();
+    if (!raw) return;
+    updatePackagingVP(prev => {
+      if (target === 'trustBadgeSlots') {
+        return {
+          ...prev,
+          frontOfPack: {
+            ...prev.frontOfPack,
+            trustBadgeSlots: [...prev.frontOfPack.trustBadgeSlots, raw],
+          },
+        };
+      }
+      if (target === 'measuredUsageSteps') {
+        return {
+          ...prev,
+          backOfPack: {
+            ...prev.backOfPack,
+            measuredUsageSteps: [...prev.backOfPack.measuredUsageSteps, raw],
+          },
+        };
+      }
+      return {
+        ...prev,
+        backOfPack: {
+          ...prev.backOfPack,
+          verificationFlags: [...prev.backOfPack.verificationFlags, raw],
+        },
+      };
+    });
+    setNewListInputs(prev => ({ ...prev, [target]: '' }));
+  };
+
+  const removeVpListItem = (
+    target: 'trustBadgeSlots' | 'measuredUsageSteps' | 'verificationFlags',
+    idx: number
+  ) => {
+    updatePackagingVP(prev => {
+      if (target === 'trustBadgeSlots') {
+        return {
+          ...prev,
+          frontOfPack: {
+            ...prev.frontOfPack,
+            trustBadgeSlots: prev.frontOfPack.trustBadgeSlots.filter((_, i) => i !== idx),
+          },
+        };
+      }
+      if (target === 'measuredUsageSteps') {
+        return {
+          ...prev,
+          backOfPack: {
+            ...prev.backOfPack,
+            measuredUsageSteps: prev.backOfPack.measuredUsageSteps.filter((_, i) => i !== idx),
+          },
+        };
+      }
+      return {
+        ...prev,
+        backOfPack: {
+          ...prev.backOfPack,
+          verificationFlags: prev.backOfPack.verificationFlags.filter((_, i) => i !== idx),
+        },
+      };
+    });
   };
 
   const handleAddColor = () => {
@@ -262,8 +424,8 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
 
   const handleRunAiExtract = async () => {
     setExtractError(null);
-    if (!extractUrl.trim() && !extractText.trim() && !extractFile) {
-      setExtractError('Isi URL website, tempel catatan/profil usaha, atau unggah file PDF/gambar terlebih dahulu.');
+    if (!includeActiveBrief && !extractUrl.trim() && !extractText.trim() && !extractFile) {
+      setExtractError('Aktifkan Brief klien atau masukkan minimal satu sumber (URL website, teks, atau PDF/gambar).');
       return;
     }
 
@@ -274,6 +436,17 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
         category: brief.category,
         websiteUrl: extractUrl.trim() || undefined,
         rawText: extractText.trim() || undefined,
+        briefContext: includeActiveBrief
+          ? {
+              clientName: brief.clientName,
+              notes: brief.notes,
+              lookfeel: brief.lookfeel,
+              captionStyle: brief.captionStyle,
+              targetMarketEconomy: brief.targetMarket?.economy,
+              targetMarketAge: brief.targetMarket?.age,
+              packagingSpec: brief.packagingSpec,
+            }
+          : undefined,
         fileBase64: extractFile?.base64,
         fileMimeType: extractFile?.mimeType,
       });
@@ -291,12 +464,14 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
 
       const docEntry = {
         id: `doc_${Date.now()}`,
-        title: extractFile?.name || extractUrl.trim() || 'Catatan Brand Manual',
+        title: extractFile?.name || extractUrl.trim() || (includeActiveBrief ? `Brief ${brief.briefNumber}` : 'Catatan Brand Manual'),
         sourceType: extractFile
           ? ('brandbook' as const)
           : extractUrl.trim()
             ? ('website' as const)
-            : ('notes' as const),
+            : includeActiveBrief
+              ? ('brief' as const)
+              : ('notes' as const),
         summary: ext.knowledgeSummary || ext.brandSummary || 'Diekstrak otomatis oleh AI.',
         addedAt: new Date().toISOString(),
       };
@@ -329,13 +504,14 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
         typographyBody: ext.typographyBody || brain.typographyBody,
         websiteUrl: ext.websiteUrl || extractUrl.trim() || brain.websiteUrl,
         instagramHandle: ext.instagramHandle || brain.instagramHandle,
+        packagingVP: ext.packagingVP || packagingVP,
         knowledgeDocs: [docEntry, ...brain.knowledgeDocs].slice(0, 12),
       });
 
       setExtractFile(null);
       setExtractText('');
-      onNotify('Brand Brain berhasil diekstrak otomatis dari sumber klien!');
-      setActiveSection('identity');
+      onNotify('Brand Brain & Packaging Value Proposition berhasil diekstrak!');
+      setActiveSection('packaging-vp');
     } catch (err: unknown) {
       setExtractError(err instanceof Error ? err.message : 'Gagal mengekstrak Brand Brain.');
     } finally {
@@ -345,12 +521,15 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
 
   const handleExportBrainJson = () => {
     const payload = {
-      schemaVersion: 'obee-brand-brain-1.0',
+      schemaVersion: 'obee-brand-brain-1.1',
       exportedAt: new Date().toISOString(),
       brandName: brief.brandName,
       clientName: brief.clientName,
       category: brief.category,
-      brandBrain: brain,
+      brandBrain: {
+        ...brain,
+        packagingVP,
+      },
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -465,7 +644,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
               Brand Brain — {brief.brandName}
             </h1>
             <p className={`text-xs sm:text-sm max-w-2xl ${mutedText}`}>
-              Pusat aturan identitas, suara merek, dan panduan visual klien yang menjadi acuan resmi untuk Moodboard, Studio Kemasan, dan AI Brand Audit lintas kanal.
+              Pusat DNA merek, Value Proposition panel depan/belakang kemasan, dan panduan visual klien yang terhubung langsung ke Moodboard, Studio Kemasan, dan AI Brand Audit.
             </p>
           </div>
 
@@ -485,7 +664,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
 
             <button
               type="button"
-              onClick={handleSyncToStudio}
+              onClick={() => handleSyncToStudio(true)}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition whitespace-nowrap shrink-0 ${
                 isDark
                   ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
@@ -493,7 +672,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
               }`}
             >
               <Layers size={14} />
-              Terapkan ke Studio
+              Terapkan ke Moodboard &amp; Kemasan
             </button>
 
             <button
@@ -650,12 +829,373 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
             </div>
           )}
 
+          {activeSection === 'packaging-vp' && (
+            <div className="space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold">
+                    02. Packaging &amp; Visual Value Proposition (Silent Selling)
+                  </h2>
+                  <p className={`text-xs mt-0.5 ${mutedText}`}>
+                    Hirarki teks wajib panel depan (3 detik pertama), pemisahan segmen kemasan, takaran pakai terukur, dan batas etika klaim siap kirim ke Moodboard &amp; Studio Kemasan.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSyncToStudio(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700 transition whitespace-nowrap shrink-0"
+                >
+                  <Package size={14} />
+                  Kirim VP ke Moodboard &amp; Kemasan
+                </button>
+              </div>
+
+              {/* 1. Pemisahan Target Segmen Kemasan */}
+              <div className={`rounded-xl border p-4 space-y-3 ${subtleSurface}`}>
+                <div>
+                  <h3 className="text-xs font-semibold">
+                    A. Pemisahan Target Segmen Kemasan (1 Varian / Kemasan = 1 Fokus Pembeli)
+                  </h3>
+                  <p className={`text-[11px] mt-0.5 ${mutedText}`}>
+                    Pisahkan peran teks &amp; poster untuk mencegah tabrakan segmen antara pembeli harian, hampers, dan B2B/grosir.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-semibold">Retail / Pemakai Harian</label>
+                    <textarea
+                      rows={3}
+                      value={packagingVP.segments.retail}
+                      onChange={e =>
+                        updatePackagingVP(prev => ({
+                          ...prev,
+                          segments: { ...prev.segments, retail: e.target.value },
+                        }))
+                      }
+                      placeholder="Ukuran coba / rumah tangga..."
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-semibold">Kado / Hampers</label>
+                    <textarea
+                      rows={3}
+                      value={packagingVP.segments.giftHampers}
+                      onChange={e =>
+                        updatePackagingVP(prev => ({
+                          ...prev,
+                          segments: { ...prev.segments, giftHampers: e.target.value },
+                        }))
+                      }
+                      placeholder="Presentasi kado & cerita asal..."
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-semibold">B2B / Grosir / Curah</label>
+                    <textarea
+                      rows={3}
+                      value={packagingVP.segments.b2bWholesale}
+                      onChange={e =>
+                        updatePackagingVP(prev => ({
+                          ...prev,
+                          segments: { ...prev.segments, b2bWholesale: e.target.value },
+                        }))
+                      }
+                      placeholder="Jerigen/curah, harga per saji, MOQ..."
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 2. Formula 1 Kalimat VP & Panel Depan */}
+              <div className={`rounded-xl border p-4 space-y-4 ${subtleSurface}`}>
+                <div>
+                  <h3 className="text-xs font-semibold">
+                    B. Formula 1 Kalimat VP &amp; Hirarki Panel Depan (Front-of-Pack — 3 Detik Pertama)
+                  </h3>
+                  <p className={`text-[11px] mt-0.5 ${mutedText}`}>
+                    Teks yang langsung menjawab Uji &ldquo;Lalu Kenapa?&rdquo; tanpa slogan klise kosong.
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold">Formula 1 Kalimat Value Proposition</label>
+                  <textarea
+                    rows={2}
+                    value={packagingVP.vpOneLiner}
+                    onChange={e =>
+                      updatePackagingVP(prev => ({ ...prev, vpOneLiner: e.target.value }))
+                    }
+                    placeholder="Untuk [segmen], [Brand] menghadirkan [pembeda terukur] sehingga [manfaat nyata]..."
+                    className={inputClass}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-semibold">Hook Pembeda Utama (3–6 kata)</label>
+                      <span
+                        className={`font-mono text-[11px] tabular-nums ${
+                          hookWordCount >= 3 && hookWordCount <= 7
+                            ? 'text-emerald-500'
+                            : 'text-amber-500'
+                        }`}
+                      >
+                        {hookWordCount} kata
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      value={packagingVP.frontOfPack.primaryHook}
+                      onChange={e =>
+                        updatePackagingVP(prev => ({
+                          ...prev,
+                          frontOfPack: { ...prev.frontOfPack, primaryHook: e.target.value },
+                        }))
+                      }
+                      placeholder="Contoh: 100% Sari Apel Tanpa Air · Asam Lembut"
+                      className={inputClass}
+                    />
+                    {detectedClicheInHook.length > 0 && (
+                      <p className="text-[11px] text-amber-500 flex items-center gap-1">
+                        <AlertTriangle size={12} />
+                        Hindari kata klise ({detectedClicheInHook.join(', ')}) — ganti dengan bukti pembeda konkret.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold">Bukti Teknis / Material Singkat</label>
+                    <input
+                      type="text"
+                      value={packagingVP.frontOfPack.technicalProof}
+                      onChange={e =>
+                        updatePackagingVP(prev => ({
+                          ...prev,
+                          frontOfPack: { ...prev.frontOfPack, technicalProof: e.target.value },
+                        }))
+                      }
+                      placeholder="Contoh: Raw & Unpasteurized · With The Mother"
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold">Slot Netto / Berat Bersih Jelas</label>
+                  <input
+                    type="text"
+                    value={packagingVP.frontOfPack.netWeightSlot}
+                    onChange={e =>
+                      updatePackagingVP(prev => ({
+                        ...prev,
+                        frontOfPack: { ...prev.frontOfPack, netWeightSlot: e.target.value },
+                      }))
+                    }
+                    placeholder="Contoh: Netto 350 g / 250 ml (atau [Wajib Verifikasi Klien])"
+                    className={inputClass}
+                  />
+                </div>
+
+                {/* Slot Wajib Trust Badge */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold">
+                      Slot Wajib Trust Badge (Logo + Nomor BPOM / P-IRT / Halal)
+                    </label>
+                    <span className={`font-mono text-[11px] tabular-nums ${mutedText}`}>
+                      {packagingVP.frontOfPack.trustBadgeSlots.length} slot
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={newListInputs.trustBadgeSlots || ''}
+                      onChange={e =>
+                        setNewListInputs(prev => ({ ...prev, trustBadgeSlots: e.target.value }))
+                      }
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addVpListItem('trustBadgeSlots');
+                        }
+                      }}
+                      placeholder="Contoh: BPOM RI MD 867031002891 atau Halal [Wajib Verifikasi Klien]"
+                      className={inputClass}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => addVpListItem('trustBadgeSlots')}
+                      className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700 whitespace-nowrap shrink-0"
+                    >
+                      <Plus size={13} />
+                      Tambah
+                    </button>
+                  </div>
+                  <ul className={`divide-y rounded-lg border ${isDark ? 'divide-slate-800 border-slate-800 bg-slate-900/60' : 'divide-slate-200 border-slate-200 bg-white'}`}>
+                    {packagingVP.frontOfPack.trustBadgeSlots.map((slot, idx) => (
+                      <li key={`tb-${idx}`} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                        <span className={slot.includes('[Wajib Verifikasi Klien]') ? 'text-amber-500 font-medium' : ''}>
+                          {slot}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => removeVpListItem('trustBadgeSlots', idx)}
+                          className={`p-1 hover:text-red-500 ${mutedText}`}
+                          aria-label="Hapus trust badge"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              {/* 3. Blok Teks Panel Belakang & Kepatuhan Etika */}
+              <div className={`rounded-xl border p-4 space-y-4 ${subtleSurface}`}>
+                <div className="flex items-center gap-2">
+                  <ShieldCheck size={15} className="text-emerald-500" />
+                  <h3 className="text-xs font-semibold">
+                    C. Blok Teks Panel Belakang &amp; Kepatuhan Klaim (Back-of-Pack &amp; Etika)
+                  </h3>
+                </div>
+
+                {/* Cara Pakai Terukur */}
+                <div className="space-y-2">
+                  <label className="text-xs font-semibold">
+                    Cara Pakai / Penyajian Terukur (Takaran Pasti, Bukan Instruksi Kabur)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={newListInputs.measuredUsageSteps || ''}
+                      onChange={e =>
+                        setNewListInputs(prev => ({ ...prev, measuredUsageSteps: e.target.value }))
+                      }
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addVpListItem('measuredUsageSteps');
+                        }
+                      }}
+                      placeholder="Contoh: Larutkan 1 sdm (15 ml) ke dalam 200 ml air hangat/dingin"
+                      className={inputClass}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => addVpListItem('measuredUsageSteps')}
+                      className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700 whitespace-nowrap shrink-0"
+                    >
+                      <Plus size={13} />
+                      Tambah
+                    </button>
+                  </div>
+                  <ul className={`divide-y rounded-lg border ${isDark ? 'divide-slate-800 border-slate-800 bg-slate-900/60' : 'divide-slate-200 border-slate-200 bg-white'}`}>
+                    {packagingVP.backOfPack.measuredUsageSteps.map((step, idx) => (
+                      <li key={`usage-${idx}`} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                        <span>{idx + 1}. {step}</span>
+                        <button
+                          type="button"
+                          onClick={() => removeVpListItem('measuredUsageSteps', idx)}
+                          className={`p-1 hover:text-red-500 ${mutedText}`}
+                          aria-label="Hapus langkah"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {/* Batas Etika / Disclaimer */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold">
+                    Batas Etika / Disclaimer (Anti-Overclaim Medis)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={packagingVP.backOfPack.ethicsDisclaimer}
+                    onChange={e =>
+                      updatePackagingVP(prev => ({
+                        ...prev,
+                        backOfPack: { ...prev.backOfPack, ethicsDisclaimer: e.target.value },
+                      }))
+                    }
+                    placeholder="Cegah klaim 'obat/menyembuhkan penyakit'; sertakan panduan aman konsumsi/perawatan..."
+                    className={inputClass}
+                  />
+                </div>
+
+                {/* Daftar Data [Wajib Verifikasi Klien] */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-amber-500">
+                      Data Belum Lengkap [Wajib Verifikasi Klien]
+                    </label>
+                    <span className={`font-mono text-[11px] tabular-nums ${mutedText}`}>
+                      {packagingVP.backOfPack.verificationFlags.length} item
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={newListInputs.verificationFlags || ''}
+                      onChange={e =>
+                        setNewListInputs(prev => ({ ...prev, verificationFlags: e.target.value }))
+                      }
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addVpListItem('verificationFlags');
+                        }
+                      }}
+                      placeholder="Contoh: Nomor BPOM varian 1L [Wajib Verifikasi Klien]"
+                      className={inputClass}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => addVpListItem('verificationFlags')}
+                      className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700 whitespace-nowrap shrink-0"
+                    >
+                      <Plus size={13} />
+                      Tambah
+                    </button>
+                  </div>
+                  {packagingVP.backOfPack.verificationFlags.length > 0 ? (
+                    <ul className={`divide-y rounded-lg border ${isDark ? 'divide-slate-800 border-amber-500/30 bg-amber-500/5' : 'divide-amber-200 border-amber-200 bg-amber-50/70'}`}>
+                      {packagingVP.backOfPack.verificationFlags.map((flag, idx) => (
+                        <li key={`flag-${idx}`} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                          <span className="text-amber-500">{flag}</span>
+                          <button
+                            type="button"
+                            onClick={() => removeVpListItem('verificationFlags', idx)}
+                            className={`p-1 hover:text-red-500 ${mutedText}`}
+                            aria-label="Hapus tanda verifikasi"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-xs text-emerald-500">Seluruh data wajib sudah terverifikasi klien.</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           {activeSection === 'audience' && (
             <div className="space-y-5">
               <div>
-                <h2 className="text-base font-semibold">02. Target Audiens &amp; Konteks Pasar</h2>
+                <h2 className="text-base font-semibold">03. Target Audiens &amp; Konteks Pasar</h2>
                 <p className={`text-xs mt-0.5 ${mutedText}`}>
-                  Digunakan AI saat menilai apakah poster, feed Instagram, atau halaman website relevan dengan audiens yang dituju.
+                  Digunakan AI saat menilai apakah poster, kemasan, feed Instagram, atau halaman website relevan dengan audiens yang dituju.
                 </p>
               </div>
 
@@ -698,7 +1238,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
           {activeSection === 'tone' && (
             <div className="space-y-5">
               <div>
-                <h2 className="text-base font-semibold">03. Suara Merek (Tone of Voice)</h2>
+                <h2 className="text-base font-semibold">04. Suara Merek (Tone of Voice)</h2>
                 <p className={`text-xs mt-0.5 ${mutedText}`}>
                   Aturan komunikasi verbal untuk mengecek headline poster, caption Instagram, copy kemasan, dan teks website.
                 </p>
@@ -726,7 +1266,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
                 {renderEditableList(
                   'avoidWords',
                   'Kata & Gaya Dilarang (Avoid Words)',
-                  'Contoh: murahan, diskon gila, abal-abal, lebay',
+                  'Contoh: murahan, diskon gila, abal-abal, menyembuhkan penyakit',
                   'AI Audit akan otomatis menandai pelanggaran jika kata ini muncul di materi.'
                 )}
               </div>
@@ -742,7 +1282,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
           {activeSection === 'visual' && (
             <div className="space-y-6">
               <div>
-                <h2 className="text-base font-semibold">04. Aturan Identitas Visual</h2>
+                <h2 className="text-base font-semibold">05. Aturan Identitas Visual</h2>
                 <p className={`text-xs mt-0.5 ${mutedText}`}>
                   Standar palet warna, tipografi, logo acuan, dan arah fotografi yang diperiksa secara visual oleh Gemini multimodal.
                 </p>
@@ -932,9 +1472,9 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
           {activeSection === 'ingest' && (
             <div className="space-y-6">
               <div>
-                <h2 className="text-base font-semibold">05. Ekstrak Otomatis dengan AI &amp; Impor JSON</h2>
+                <h2 className="text-base font-semibold">06. Ekstrak Otomatis dengan AI &amp; Impor JSON</h2>
                 <p className={`text-xs mt-0.5 ${mutedText}`}>
-                  Percepat penyusunan Brand Brain klien dari website resmi, dokumen brandbook PDF, contoh gambar panduan, atau file JSON yang sudah ada.
+                  Ekstrak DNA Brand + Value Proposition panel depan/belakang kemasan langsung dari Brief aktif, website klien, PDF brandbook, atau screenshot pendukung — tanpa mengarang nomor izin.
                 </p>
               </div>
 
@@ -942,8 +1482,21 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
               <div className={`rounded-xl border p-4 space-y-4 ${subtleSurface}`}>
                 <div className="flex items-center gap-2">
                   <Sparkles size={16} className="text-red-500" />
-                  <h3 className="text-sm font-semibold">AI Auto-Extract Brand Brain</h3>
+                  <h3 className="text-sm font-semibold">AI Auto-Extract Brand Brain &amp; Packaging VP</h3>
                 </div>
+
+                {/* Include Active Brief Checkbox */}
+                <label className="flex items-start gap-2.5 cursor-pointer text-xs">
+                  <input
+                    type="checkbox"
+                    checked={includeActiveBrief}
+                    onChange={e => setIncludeActiveBrief(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-600 text-red-600 focus:ring-red-500"
+                  />
+                  <span>
+                    <strong>Sertakan data Brief &amp; Legalitas aktif ({brief.briefNumber})</strong> — otomatis membaca komposisi, netto, BPOM/P-IRT/Halal, target pasar, dan catatan klien.
+                  </span>
+                </label>
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold">URL Website Klien (Opsional)</label>
@@ -960,7 +1513,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold">Unggah Brandbook PDF / Gambar Referensi Identitas (Opsional)</label>
+                  <label className="text-xs font-semibold">Unggah Brandbook PDF / Screenshot Kemasan / Foto Produk (Opsional)</label>
                   <input
                     ref={extractFileInputRef}
                     type="file"
@@ -998,12 +1551,12 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold">Tempel Profil Usaha / Catatan Wawancara Klien (Opsional)</label>
+                  <label className="text-xs font-semibold">Tempel Profil Usaha / Catatan Wawancara / Daftar Harga SKU (Opsional)</label>
                   <textarea
                     rows={4}
                     value={extractText}
                     onChange={e => setExtractText(e.target.value)}
-                    placeholder="Tempel company profile, hasil brief WhatsApp klien, atau catatan brand guidelines..."
+                    placeholder="Tempel info varian ukuran (retail vs hampers vs B2B), harga per botol, keunggulan bahan, atau hasil wawancara klien..."
                     className={inputClass}
                   />
                 </div>
@@ -1023,12 +1576,12 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
                   {isExtracting ? (
                     <>
                       <Loader2 size={14} className="animate-spin" />
-                      Mengekstrak DNA Brand...
+                      Mengekstrak DNA Brand &amp; Packaging VP...
                     </>
                   ) : (
                     <>
                       <Brain size={14} />
-                      Ekstrak &amp; Isi Brand Brain dengan AI
+                      Ekstrak Brand Brain &amp; Packaging VP dengan AI
                     </>
                   )}
                 </button>
@@ -1110,7 +1663,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
         {/* Right Live Brand Brain Summary Column */}
         <aside className={`lg:col-span-4 rounded-xl border p-5 space-y-5 lg:sticky lg:top-20 ${surfaceClass}`}>
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold">Ringkasan DNA Brand</h3>
+            <h3 className="text-sm font-semibold">Ringkasan DNA &amp; VP Kemasan</h3>
             <span className="font-mono text-xs font-semibold tabular-nums text-red-500">
               {completeness}% siap
             </span>
@@ -1123,7 +1676,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
             />
           </div>
 
-          {/* Logo + Tagline Snapshot */}
+          {/* Logo + Hook Snapshot */}
           <div className={`flex items-center gap-3 rounded-lg border p-3 ${subtleSurface}`}>
             <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-lg bg-slate-800/50 shrink-0">
               {brain.logoReferenceUrl ? (
@@ -1139,8 +1692,18 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
             </div>
             <div className="min-w-0">
               <div className="text-sm font-semibold truncate">{brief.brandName}</div>
-              <p className={`text-xs truncate ${mutedText}`}>{brain.tagline || 'Tagline belum diisi'}</p>
+              <p className={`text-xs truncate ${mutedText}`}>
+                {packagingVP.frontOfPack.primaryHook || brain.tagline || 'Hook belum diisi'}
+              </p>
             </div>
+          </div>
+
+          {/* Front-of-Pack Quick Preview */}
+          <div className={`rounded-lg border p-3 space-y-1.5 text-xs ${subtleSurface}`}>
+            <div className={`text-[11px] font-semibold ${mutedText}`}>Hierarki Panel Depan (3 Detik)</div>
+            <div className="font-semibold leading-snug">{packagingVP.frontOfPack.primaryHook}</div>
+            <div className={`text-[11px] ${mutedText}`}>{packagingVP.frontOfPack.technicalProof}</div>
+            <div className={`text-[11px] font-mono ${mutedText}`}>{packagingVP.frontOfPack.netWeightSlot}</div>
           </div>
 
           {/* Color Strip */}
@@ -1163,8 +1726,8 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
             </div>
           </div>
 
-          {/* Typography & Tone Snapshot */}
-          <div className={`space-y-3 border-t pt-4 text-xs ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+          {/* Typography & Verification Snapshot */}
+          <div className={`space-y-2.5 border-t pt-4 text-xs ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
             <div className="flex items-center justify-between gap-2">
               <span className={mutedText}>Tipografi</span>
               <span className="font-medium text-right">
@@ -1172,16 +1735,20 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className={mutedText}>Kata Dianjurkan</span>
-              <span className="font-mono tabular-nums font-medium">{brain.doUseWords.length} aturan</span>
+              <span className={mutedText}>Slot Trust Badge</span>
+              <span className="font-mono tabular-nums font-medium">
+                {packagingVP.frontOfPack.trustBadgeSlots.length} slot
+              </span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className={mutedText}>Kata Dilarang</span>
-              <span className="font-mono tabular-nums font-medium">{brain.avoidWords.length} aturan</span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className={mutedText}>Larangan Visual</span>
-              <span className="font-mono tabular-nums font-medium">{brain.visualDonts.length} aturan</span>
+              <span className={mutedText}>Wajib Verifikasi Klien</span>
+              <span
+                className={`font-mono tabular-nums font-medium ${
+                  packagingVP.backOfPack.verificationFlags.length > 0 ? 'text-amber-500' : 'text-emerald-500'
+                }`}
+              >
+                {packagingVP.backOfPack.verificationFlags.length} item
+              </span>
             </div>
             <div className="flex items-center justify-between gap-2">
               <span className={mutedText}>Riwayat Audit AI</span>

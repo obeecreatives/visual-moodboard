@@ -298,6 +298,39 @@ export const ClientReviewView: React.FC<ClientReviewViewProps> = ({
             </div>
           </div>
 
+          {/* Structured Revision Note from AI Brand Audit (VP & Silent Selling) */}
+          {brief.auditRevisionNote && (
+            <div className="rounded-2xl border border-amber-500/35 bg-slate-900 p-5 shadow-md space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <MessageSquare size={17} className="text-amber-400" />
+                  <h3 className="font-display text-sm font-bold text-white">
+                    Catatan Revisi AI Brand Audit (VP &amp; Silent Selling)
+                  </h3>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setClientNotes(brief.auditRevisionNote || '')}
+                    className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/20 transition"
+                  >
+                    Salin ke Catatan Persetujuan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateBrief({ auditRevisionNote: '' })}
+                    className="rounded-lg border border-slate-700 px-2 py-1 text-[11px] text-slate-400 hover:text-white transition"
+                  >
+                    Tutup
+                  </button>
+                </div>
+              </div>
+              <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-slate-300 rounded-xl border border-slate-800 bg-slate-950/80 p-3.5 max-h-60 overflow-y-auto">
+                {brief.auditRevisionNote}
+              </pre>
+            </div>
+          )}
+
           {/* Client Feedback & 1-Click Approval Box */}
           <div className="rounded-2xl border border-red-500/30 bg-slate-900 p-6 shadow-xl space-y-4">
             <div className="flex items-center gap-2">

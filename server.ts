@@ -141,7 +141,7 @@ async function startServer() {
     res.json({ ok: true, aiConfigured: configured });
   });
 
-  // 1. AI Auto-Extract Client Brand Brain from URL, PDF/Image, or Raw Text
+  // 1. AI Auto-Extract Client Brand Brain + Packaging & Visual Value Proposition
   app.post('/api/brand-brain/extract', async (req: Request, res: Response) => {
     try {
       const body = req.body as Record<string, unknown>;
@@ -149,6 +149,10 @@ async function startServer() {
       const category = typeof body.category === 'string' ? body.category.trim().slice(0, 120) : '';
       const rawText = typeof body.rawText === 'string' ? body.rawText.trim().slice(0, 16000) : '';
       const rawWebsiteUrl = typeof body.websiteUrl === 'string' ? body.websiteUrl.trim() : '';
+      const briefContext =
+        body.briefContext && typeof body.briefContext === 'object'
+          ? (body.briefContext as Record<string, unknown>)
+          : null;
 
       const attachment = validateBase64Attachment(body.fileBase64, body.fileMimeType, 'dokumen/gambar');
 
@@ -157,10 +161,42 @@ async function startServer() {
         validatedUrl = validatePublicHttpUrl(rawWebsiteUrl);
       }
 
-      if (!rawText && !validatedUrl && !attachment) {
+      const briefSpec =
+        briefContext?.packagingSpec && typeof briefContext.packagingSpec === 'object'
+          ? (briefContext.packagingSpec as Record<string, unknown>)
+          : null;
+
+      const briefContextSummary = briefContext
+        ? [
+            briefContext.clientName ? `Klien: ${String(briefContext.clientName)}` : '',
+            briefContext.notes ? `Catatan Brief: ${String(briefContext.notes)}` : '',
+            Array.isArray(briefContext.lookfeel) && briefContext.lookfeel.length > 0
+              ? `Look & Feel: ${briefContext.lookfeel.map(String).join(', ')}`
+              : '',
+            briefContext.captionStyle ? `Gaya Caption Brief: ${String(briefContext.captionStyle)}` : '',
+            briefContext.targetMarketEconomy || briefContext.targetMarketAge
+              ? `Target Pasar Brief: ${String(briefContext.targetMarketEconomy || '-')} / ${String(briefContext.targetMarketAge || '-')}`
+              : '',
+            briefSpec?.productName ? `Nama Produk: ${String(briefSpec.productName)}` : '',
+            briefSpec?.tagline ? `Tagline Brief: ${String(briefSpec.tagline)}` : '',
+            briefSpec?.netto ? `Netto Resmi: ${String(briefSpec.netto)}` : '',
+            briefSpec?.ingredients ? `Komposisi Resmi: ${String(briefSpec.ingredients)}` : '',
+            briefSpec?.nutritionFacts ? `Takaran / Nilai Gizi: ${String(briefSpec.nutritionFacts)}` : '',
+            briefSpec?.bpomNumber ? `BPOM Resmi: ${String(briefSpec.bpomNumber)}` : '',
+            briefSpec?.pirtNumber ? `P-IRT Resmi: ${String(briefSpec.pirtNumber)}` : '',
+            briefSpec?.halalNumber ? `Halal Resmi: ${String(briefSpec.halalNumber)}` : '',
+            briefSpec?.priceRange ? `Kisaran Harga: ${String(briefSpec.priceRange)}` : '',
+            briefSpec?.packagingType ? `Jenis Kemasan: ${String(briefSpec.packagingType)}` : '',
+            briefSpec?.targetMarketDesc ? `Deskripsi Target Pasar: ${String(briefSpec.targetMarketDesc)}` : '',
+          ]
+            .filter(Boolean)
+            .join('\n')
+        : '';
+
+      if (!rawText && !validatedUrl && !attachment && !briefContextSummary) {
         res.status(400).json({
           ok: false,
-          error: 'Masukkan minimal satu sumber: URL website, teks profil/catatan, atau file gambar/PDF.',
+          error: 'Masukkan minimal satu sumber: Brief aktif, URL website, teks profil/catatan, atau file gambar/PDF.',
         });
         return;
       }
@@ -173,8 +209,8 @@ async function startServer() {
         const webResp = await ai.models.generateContent({
           model: MODEL_ID,
           contents: [
-            `Pelajari halaman website berikut secara menyeluruh untuk menyusun Brand Brain klien "${brandName}": ${validatedUrl}`,
-            'Rangkum dengan akurat: ringkasan bisnis, tagline/slogan, USP (keunggulan unik), nilai inti, target audiens, masalah audiens yang diselesaikan, gaya bahasa/tone of voice, kata khas yang sering dipakai, warna & kesan visual yang tampak, serta kanal sosial jika tercantum.',
+            `Pelajari halaman website berikut secara menyeluruh untuk menyusun Brand Brain dan Value Proposition kemasan klien "${brandName}": ${validatedUrl}`,
+            'Rangkum fakta konkret yang terlihat: ringkasan produk/bisnis, varian ukuran/SKU (retail, hampers, atau B2B/curah), keunggulan teknis/bahan nyata, harga/nilai rasional, nomor izin resmi (BPOM/PIRT/Halal jika tertulis — jangan mengarang), cara pakai/takaran, target audiens, tone of voice, serta warna & gaya visual.',
           ].join('\n'),
           config: {
             tools: [{ urlContext: {} }],
@@ -183,7 +219,7 @@ async function startServer() {
         websiteContextSummary = (webResp.text || '').trim();
       }
 
-      // Step 2: Structured Brand Brain extraction
+      // Step 2: Structured Brand Brain + Packaging & Visual Value Proposition extraction
       const parts: Part[] = [];
       if (attachment) {
         parts.push({
@@ -196,17 +232,31 @@ async function startServer() {
 
       parts.push({
         text: [
-          `Kamu adalah Senior Brand Strategist & Art Director. Ekstrak dan susun profil Brand Brain klien secara terstruktur dalam Bahasa Indonesia yang tajam, konkret, dan siap dipakai sebagai acuan audit visual.`,
+          `Kamu adalah Senior Brand Strategist, Packaging Copywriter, & Art Director khusus produksi Identitas Visual, Kemasan Depan/Belakang, Set Kemasan/Poster Lineup, dan Photo Studio.`,
+          `Fokus mutlak: identitas visual, kemasan, dan silent selling (BUKAN artikel blog SEO).`,
+          `Ekstrak dan susun profil Brand Brain + blok "Packaging & Visual Value Proposition" dalam Bahasa Indonesia yang tajam, konkret, dan langsung siap diterapkan ke Moodboard dan Studio Kemasan.`,
+          '',
           `Nama Brand: ${brandName}`,
           category ? `Kategori: ${category}` : '',
           validatedUrl ? `URL Website: ${validatedUrl}` : '',
+          briefContextSummary ? `\n=== DATA BRIEF & LEGALITAS PROYEK ===\n${briefContextSummary}` : '',
           websiteContextSummary ? `\n=== HASIL ANALISA WEBSITE ===\n${websiteContextSummary}` : '',
           rawText ? `\n=== TEKS / CATATAN BRANDBOOK ===\n${rawText}` : '',
-          attachment ? '\n=== LAMPIRAN VISUAL / DOKUMEN ===\nAnalisis juga elemen visual, warna HEX dominan, tipografi, gaya foto, logo, dan pesan dari lampiran di atas.' : '',
-          '\nInstruksi ketat:',
-          '- Berikan warna dalam kode HEX valid 6 digit (mis. #2F3B25), minimal 4 dan maksimal 5 warna yang benar-benar mewakili brand.',
-          '- Hindari kalimat klise kosong; buat spesifik sesuai data klien.',
-          '- Untuk avoidWords dan visualDonts, tulis hal konkret yang berisiko merusak citra brand ini.',
+          attachment ? '\n=== LAMPIRAN VISUAL / DOKUMEN ===\nAnalisis juga elemen visual, warna HEX dominan, tipografi, gaya foto, logo, serta teks kemasan/poster dari lampiran di atas.' : '',
+          '',
+          'ATURAN KETAT EKSTRAKSI PACKAGING & VISUAL VALUE PROPOSITION:',
+          '1. Pemisahan Target Segmen Kemasan (1 Varian/Kemasan = 1 Fokus Pembeli):',
+          '   - Bedakan secara tegas arahan teks & fokus visual untuk: (a) retail (pemakai harian / ukuran coba / rumah tangga), (b) giftHampers (kado / hampers), dan (c) b2bWholesale (jerigen / curah / kafe / grosir).',
+          '2. Formula 1 Kalimat VP & Hirarki Panel Depan (Front-of-Pack — 3 Detik Pertama):',
+          '   - primaryHook (WAJIB 3–6 kata): pembeda nyata yang lolos Uji "Lalu Kenapa?". DILARANG KERAS memakai klise kosong seperti "Terbaik", "Berkualitas", "Pilihan Tepat", "Untuk Anda". Contoh tajam: "100% Sari Apel Tanpa Air · Asam Lembut" atau "Raw Forest Honey · Panen Tunggal Hutan Tropis".',
+          '   - technicalProof: bukti teknis / bahan / proses singkat (contoh: "Raw & Unpasteurized · With The Mother").',
+          '   - trustBadgeSlots: cantumkan nomor BPOM/PIRT/Halal yang BENAR-BENAR ada pada data klien. Jika data tidak diberikan, WAJIB tulis label "[Wajib Verifikasi Klien]" dan JANGAN PERNAH mengarang nomor izin.',
+          '   - netWeightSlot: netto/berat bersih yang jelas (atau tulis "Netto: [Wajib Verifikasi Klien]" jika belum ada).',
+          '3. Blok Panel Belakang & Kepatuhan Klaim (Back-of-Pack & Etika):',
+          '   - measuredUsageSteps: poin cara pakai/saji TERUKUR dengan takaran pasti (mis. "Campurkan 1 sdm (15 ml) ke 200 ml air hangat/dingin", bukan instruksi kabur "campurkan sedikit"). Jika takaran klien belum jelas, beri tanda "[Wajib Verifikasi Klien]".',
+          '   - ethicsDisclaimer: wajib mencegah overclaim medis ("obat", "menyembuhkan penyakit") khusus produk F&B/herbal/kesehatan, serta memberi panduan aman konsumsi/perawatan.',
+          '   - verificationFlags: daftarkan semua data penting yang belum diberikan klien dengan akhiran "[Wajib Verifikasi Klien]".',
+          '4. Warna: berikan 4–5 kode HEX valid 6 digit (mis. #2F3B25).',
         ]
           .filter(Boolean)
           .join('\n'),
@@ -245,6 +295,41 @@ async function startServer() {
               typographyBody: { type: Type.STRING },
               instagramHandle: { type: Type.STRING },
               knowledgeSummary: { type: Type.STRING },
+              packagingVP: {
+                type: Type.OBJECT,
+                properties: {
+                  segments: {
+                    type: Type.OBJECT,
+                    properties: {
+                      retail: { type: Type.STRING },
+                      giftHampers: { type: Type.STRING },
+                      b2bWholesale: { type: Type.STRING },
+                    },
+                    required: ['retail', 'giftHampers', 'b2bWholesale'],
+                  },
+                  vpOneLiner: { type: Type.STRING },
+                  frontOfPack: {
+                    type: Type.OBJECT,
+                    properties: {
+                      primaryHook: { type: Type.STRING },
+                      technicalProof: { type: Type.STRING },
+                      trustBadgeSlots: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      netWeightSlot: { type: Type.STRING },
+                    },
+                    required: ['primaryHook', 'technicalProof', 'trustBadgeSlots', 'netWeightSlot'],
+                  },
+                  backOfPack: {
+                    type: Type.OBJECT,
+                    properties: {
+                      measuredUsageSteps: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      ethicsDisclaimer: { type: Type.STRING },
+                      verificationFlags: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    },
+                    required: ['measuredUsageSteps', 'ethicsDisclaimer', 'verificationFlags'],
+                  },
+                },
+                required: ['segments', 'vpOneLiner', 'frontOfPack', 'backOfPack'],
+              },
             },
             required: [
               'profileMode',
@@ -264,6 +349,7 @@ async function startServer() {
               'photographyDirection',
               'visualDonts',
               'primaryColors',
+              'packagingVP',
             ],
           },
         },
@@ -288,7 +374,7 @@ async function startServer() {
     }
   });
 
-  // 2. AI Visual & Multi-Channel Brand Consistency Audit
+  // 2. AI Visual & Multi-Channel Brand Audit — DUAL SCORING (Visual Identity + Silent Selling & VP Tests)
   app.post('/api/brand-audit/analyze', async (req: Request, res: Response) => {
     try {
       const body = req.body as Record<string, unknown>;
@@ -310,6 +396,11 @@ async function startServer() {
         res.status(400).json({ ok: false, error: 'Data Brand Brain klien wajib tersedia sebelum analisa.' });
         return;
       }
+
+      const packagingSpec =
+        body.packagingSpec && typeof body.packagingSpec === 'object'
+          ? (body.packagingSpec as Record<string, unknown>)
+          : null;
 
       const assetAttachment = validateBase64Attachment(body.imageBase64, body.imageMimeType, 'materi audit');
       const logoAttachment = validateBase64Attachment(body.brandLogoBase64, body.brandLogoMimeType, 'logo acuan');
@@ -335,8 +426,8 @@ async function startServer() {
         const webResp = await ai.models.generateContent({
           model: MODEL_ID,
           contents: [
-            `Lakukan inspeksi halaman website ini untuk keperluan audit konsistensi brand "${brandName}": ${validatedUrl}`,
-            'Laporkan fakta yang terlihat pada halaman: headline utama, subheadline, navigasi, pesan nilai/USP, gaya bahasa & diksi, CTA, kesan struktur visual/warna yang dideskripsikan atau muncul, serta konsistensi penyebutan nama brand.',
+            `Lakukan inspeksi halaman website ini untuk keperluan audit konsistensi brand & silent selling "${brandName}": ${validatedUrl}`,
+            'Laporkan fakta yang terlihat pada halaman: headline utama (3 detik pertama), bukti teknis/legalitas, varian & harga/anchoring, gaya bahasa & diksi, CTA, kesan visual/warna, serta apakah segmen pembeli bercampur.',
           ].join('\n'),
           config: {
             tools: [{ urlContext: {} }],
@@ -345,7 +436,7 @@ async function startServer() {
         liveWebsiteReport = (webResp.text || '').trim();
       }
 
-      // Build Brand Brain specification context
+      // Build Brand Brain + Packaging Value Proposition specification context
       const avoidWords = Array.isArray(brandBrain.avoidWords)
         ? brandBrain.avoidWords.map(String).filter(Boolean)
         : [];
@@ -361,6 +452,23 @@ async function startServer() {
       const coreValues = Array.isArray(brandBrain.coreValues)
         ? brandBrain.coreValues.map(String).filter(Boolean)
         : [];
+
+      const pkgVp =
+        brandBrain.packagingVP && typeof brandBrain.packagingVP === 'object'
+          ? (brandBrain.packagingVP as Record<string, unknown>)
+          : null;
+      const vpSegments =
+        pkgVp?.segments && typeof pkgVp.segments === 'object'
+          ? (pkgVp.segments as Record<string, unknown>)
+          : null;
+      const vpFront =
+        pkgVp?.frontOfPack && typeof pkgVp.frontOfPack === 'object'
+          ? (pkgVp.frontOfPack as Record<string, unknown>)
+          : null;
+      const vpBack =
+        pkgVp?.backOfPack && typeof pkgVp.backOfPack === 'object'
+          ? (pkgVp.backOfPack as Record<string, unknown>)
+          : null;
 
       const brainBriefText = [
         `=== BRAND BRAIN ACUAN RESMI ===`,
@@ -382,6 +490,25 @@ async function startServer() {
         `Aturan Gaya Visual: ${String(brandBrain.visualStyleRules || '-')}`,
         `Arah Fotografi & Pencahayaan: ${String(brandBrain.photographyDirection || '-')}`,
         `Larangan Visual (Visual Don'ts): ${visualDonts.join('; ') || '-'}`,
+        '',
+        `=== PACKAGING & VISUAL VALUE PROPOSITION ACUAN ===`,
+        pkgVp?.vpOneLiner ? `Formula 1 Kalimat VP: ${String(pkgVp.vpOneLiner)}` : '',
+        vpFront?.primaryHook ? `Hook Panel Depan (3-6 kata): ${String(vpFront.primaryHook)}` : '',
+        vpFront?.technicalProof ? `Bukti Teknis / Material: ${String(vpFront.technicalProof)}` : '',
+        Array.isArray(vpFront?.trustBadgeSlots) && vpFront.trustBadgeSlots.length > 0
+          ? `Slot Trust Badge Resmi: ${vpFront.trustBadgeSlots.map(String).join(' | ')}`
+          : '',
+        vpFront?.netWeightSlot ? `Netto: ${String(vpFront.netWeightSlot)}` : '',
+        vpSegments?.retail ? `Segmen Retail/Harian: ${String(vpSegments.retail)}` : '',
+        vpSegments?.giftHampers ? `Segmen Kado/Hampers: ${String(vpSegments.giftHampers)}` : '',
+        vpSegments?.b2bWholesale ? `Segmen B2B/Grosir: ${String(vpSegments.b2bWholesale)}` : '',
+        vpBack?.ethicsDisclaimer ? `Batas Etika / Disclaimer: ${String(vpBack.ethicsDisclaimer)}` : '',
+        packagingSpec?.bpomNumber ? `Nomor BPOM Brief: ${String(packagingSpec.bpomNumber)}` : '',
+        packagingSpec?.pirtNumber ? `Nomor P-IRT Brief: ${String(packagingSpec.pirtNumber)}` : '',
+        packagingSpec?.halalNumber ? `Nomor Halal Brief: ${String(packagingSpec.halalNumber)}` : '',
+        packagingSpec?.priceRange ? `Kisaran Harga Brief: ${String(packagingSpec.priceRange)}` : '',
+        packagingSpec?.phone ? `Kontak/WA Klien: ${String(packagingSpec.phone)}` : '',
+        packagingSpec?.socialMedia ? `Sosmed/Web Klien: ${String(packagingSpec.socialMedia)}` : '',
       ]
         .filter(Boolean)
         .join('\n');
@@ -412,8 +539,8 @@ async function startServer() {
 
       parts.push({
         text: [
-          `Kamu adalah Principal Brand Auditor & Creative Director senior.`,
-          `Tugasmu: mengevaluasi kesesuaian dan relevansi antara materi publikasi klien dengan BRAND BRAIN ACUAN RESMI secara objektif, tajam, dan berbasis bukti visual/teks yang benar-benar terlihat.`,
+          `Kamu adalah Principal Brand Auditor, Packaging Strategist, & Silent Selling Creative Director senior.`,
+          `Tugasmu: mengaudit materi visual/kemasan/poster/photo studio/IG/website klien dengan pendekatan DUAL SCORING yang objektif, tegas, dan berbasis bukti yang benar-benar tampak pada gambar/teks:`,
           '',
           brainBriefText,
           '',
@@ -425,25 +552,67 @@ async function startServer() {
           liveWebsiteReport ? `\n=== HASIL INSPEKSI LIVE WEBSITE ===\n${liveWebsiteReport}` : '',
           copyText ? `\n=== TEKS / CAPTION / COPYWRITING MATERI ===\n${copyText}` : '',
           '',
-          'Aturan Penilaian Ketat:',
-          '1. Gunakan Bahasa Indonesia profesional, langsung pada poin, tanpa basa-basi.',
-          '2. Nilai 6 dimensi wajib secara objektif (0-100):',
-          '   - key "color": Kesesuaian Palet Warna',
-          '   - key "typography": Tipografi & Hierarki Visual',
-          '   - key "visual-style": Gaya Visual, Fotografi & Mood',
-          '   - key "identity": Konsistensi Logo & Identitas',
-          '   - key "tone-copy": Tone of Voice & Pesan',
-          '   - key "audience": Relevansi Target Audiens',
-          '3. Tentukan overallScore (0-100) yang konsisten dengan rata-rata tertimbang dimensi di atas.',
-          '4. Tentukan verdict: "on-brand" jika >= 80, "needs-adjustment" jika 60-79, "off-brand" jika < 60.',
-          '5. detectedColors: ekstrak 3-5 kode warna HEX 6-digit dominan yang benar-benar tampak pada gambar/materi.',
-          '6. avoidWordsDetected: sebutkan kata dari daftar Avoid Words yang muncul di gambar/teks/website (kosongkan array jika tidak ditemukan).',
-          '7. deviations: catat penyimpangan spesifik beserta bukti konkret yang terlihat.',
-          '8. actionItems: berikan 3-6 langkah perbaikan operasional yang bisa langsung dikerjakan desainer/tim konten.',
+          'ATURAN PENILAIAN DUAL SCORING (WAJIB DIPATUHI):',
+          'A. SKOR 1 — KONSISTENSI IDENTITAS VISUAL (visualConsistencyScore: 0-100):',
+          '   Nilai 6 dimensi visual/brand (dimensions):',
+          '   - "color": Kesesuaian Palet Warna (HEX vs Brand Brain)',
+          '   - "typography": Tipografi & Hierarki Visual',
+          '   - "visual-style": Gaya Visual, Fotografi & Mood',
+          '   - "identity": Konsistensi Logo & Identitas',
+          '   - "tone-copy": Tone of Voice & Pesan',
+          '   - "audience": Relevansi Target Audiens',
+          '',
+          'B. SKOR 2 — KEKUATAN VALUE PROPOSITION & SILENT SELLING (silentSellingScore: 0-100):',
+          '   Wajib nilai 5 parameter khusus silent selling (silentSellingDimensions):',
+          '   1. key "hook-3s" ("Hook 3 Detik Pertama"): Apakah area paling menonjol hanya mengulang nama brand/slogan puitis kosong (mis. "Ada Kebaikan Dalam Setiap Tetes"), atau langsung mengangkat pembeda nyata dari Brand Brain?',
+          '   2. key "segment-clash" ("Pemisahan Segmen SKU / Lineup"): Cek apakah frame/poster mencampur segmen yang bertabrakan (mis. botol retail 250 ml digabung jerigen industri 30 L tanpa pemisahan peran). Set segmentClashDetected = true jika terjadi, dan isi segmentClashRecommendation dengan saran konkret pemisahan Poster Retail vs Poster B2B.',
+          '   3. key "rational-value" ("Rational Value, Harga & Anchoring"): Cek kejelasan harga varian, hitung per pemakaian, atau Price Anchoring/sorotan varian paling hemat (mis. "1 Liter Rp60rb · ~Rp900/gelas · Hemat 50%"), atau apakah masih kosong sehingga memicu friction.',
+          '   4. key "trust-ethics" ("Trust Signals & Kepatuhan Etika"): Deteksi ikon/teks abstrak ("Legalitas Lengkap") dan sarankan penggantian dengan Logo + Nomor Resmi BPOM/Halal/PIRT atau bukti fisik pada foto (endapan alami, sertifikat, garansi kirim). TOLAK tegas klaim medis ("obat/menyembuhkan penyakit").',
+          '   5. key "cta-mobile" ("CTA & Keterbacaan Mobile"): Cek kejelasan jalur beli (Marketplace/WA/QR) dan apakah teks penting tetap terbaca di ukuran thumbnail HP.',
+          '',
+          'C. AUTO-CHECK "3 ALAT UJI VALUE PROPOSITION" (vpTests — masing-masing vonis wajib: "LOLOS", "SETENGAH LOLOS", atau "BELUM LOLOS"):',
+          '   1. soWhat — Uji "Lalu Kenapa?" (So What?): apakah pembeli langsung menangkap alasan memilih dalam 3 detik?',
+          '   2. provable — Uji "Bisa Dibantah?": apakah ada bukti terukur (angka, komposisi, izin resmi, harga, atau bukti fisik di foto)?',
+          '   3. competitorCopyable — Uji "Bisa Ditiru Pesaing?": jika logo ditutup, apakah pesaing bisa menyalin teks desain yang sama persis? (LOLOS = khas & sulit ditiru pesaing; BELUM LOLOS = terlalu generik sehingga mudah ditempel ke merek lain).',
+          '',
+          'D. PAKET REVISI TEKS DESAIN (copyRevisionKit — Before -> After TANPA HARUS FOTO ULANG):',
+          '   Berikan pasangan before (apa yang saat ini tampak/kosong di desain) dan after (copy pengganti siap tempel ke kanvas/desain) untuk:',
+          '   - frontHeadline (Headline Depan — 3–6 kata kuat)',
+          '   - proofSubheadline (Sub-headline Bukti Teknis/Material)',
+          '   - priceVariantLabel (Label Harga / Varian & Anchoring)',
+          '   - trustSignals (Trust Signals resmi — JANGAN mengarang nomor BPOM/Halal/harga; tulis "[Wajib Verifikasi Klien]" jika tidak ada di data)',
+          '   - footerCta (Footer CTA jalur beli jelas untuk mobile)',
+          '',
+          'E. KETENTUAN TAMBAHAN:',
+          '   - Bahasa Indonesia profesional, tajam, berbasis bukti konkret.',
+          '   - detectedColors: 3–5 HEX 6-digit dominan yang terlihat di gambar.',
+          '   - avoidWordsDetected: daftar kata dari Avoid Words yang muncul di aset/teks/web.',
+          '   - actionItems: 4–6 langkah revisi operasional siap dikerjakan desainer.',
         ]
           .filter(Boolean)
           .join('\n'),
       });
+
+      const vpTestSchema = {
+        type: Type.OBJECT,
+        properties: {
+          verdict: {
+            type: Type.STRING,
+            enum: ['LOLOS', 'SETENGAH LOLOS', 'BELUM LOLOS'],
+          },
+          reason: { type: Type.STRING },
+        },
+        required: ['verdict', 'reason'],
+      };
+
+      const beforeAfterSchema = {
+        type: Type.OBJECT,
+        properties: {
+          before: { type: Type.STRING },
+          after: { type: Type.STRING },
+        },
+        required: ['before', 'after'],
+      };
 
       const response = await ai.models.generateContent({
         model: MODEL_ID,
@@ -453,6 +622,8 @@ async function startServer() {
           responseSchema: {
             type: Type.OBJECT,
             properties: {
+              visualConsistencyScore: { type: Type.NUMBER },
+              silentSellingScore: { type: Type.NUMBER },
               overallScore: { type: Type.NUMBER },
               verdict: {
                 type: Type.STRING,
@@ -474,6 +645,50 @@ async function startServer() {
                   },
                   required: ['key', 'label', 'score', 'note'],
                 },
+              },
+              silentSellingDimensions: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    key: {
+                      type: Type.STRING,
+                      enum: ['hook-3s', 'segment-clash', 'rational-value', 'trust-ethics', 'cta-mobile'],
+                    },
+                    label: { type: Type.STRING },
+                    score: { type: Type.NUMBER },
+                    note: { type: Type.STRING },
+                  },
+                  required: ['key', 'label', 'score', 'note'],
+                },
+              },
+              segmentClashDetected: { type: Type.BOOLEAN },
+              segmentClashRecommendation: { type: Type.STRING },
+              vpTests: {
+                type: Type.OBJECT,
+                properties: {
+                  soWhat: vpTestSchema,
+                  provable: vpTestSchema,
+                  competitorCopyable: vpTestSchema,
+                },
+                required: ['soWhat', 'provable', 'competitorCopyable'],
+              },
+              copyRevisionKit: {
+                type: Type.OBJECT,
+                properties: {
+                  frontHeadline: beforeAfterSchema,
+                  proofSubheadline: beforeAfterSchema,
+                  priceVariantLabel: beforeAfterSchema,
+                  trustSignals: beforeAfterSchema,
+                  footerCta: beforeAfterSchema,
+                },
+                required: [
+                  'frontHeadline',
+                  'proofSubheadline',
+                  'priceVariantLabel',
+                  'trustSignals',
+                  'footerCta',
+                ],
               },
               detectedColors: { type: Type.ARRAY, items: { type: Type.STRING } },
               strengths: { type: Type.ARRAY, items: { type: Type.STRING } },
@@ -505,10 +720,17 @@ async function startServer() {
               },
             },
             required: [
+              'visualConsistencyScore',
+              'silentSellingScore',
               'overallScore',
               'verdict',
               'executiveSummary',
               'dimensions',
+              'silentSellingDimensions',
+              'segmentClashDetected',
+              'segmentClashRecommendation',
+              'vpTests',
+              'copyRevisionKit',
               'detectedColors',
               'strengths',
               'deviations',
@@ -525,7 +747,9 @@ async function startServer() {
       }
 
       const parsed = JSON.parse(rawJson) as Record<string, unknown>;
-      const overallScore = clampScore(parsed.overallScore);
+      const visualConsistencyScore = clampScore(parsed.visualConsistencyScore ?? parsed.overallScore);
+      const silentSellingScore = clampScore(parsed.silentSellingScore ?? parsed.overallScore);
+      const overallScore = Math.round((visualConsistencyScore + silentSellingScore) / 2);
       const verdict =
         overallScore >= 80 ? 'on-brand' : overallScore >= 60 ? 'needs-adjustment' : 'off-brand';
 
@@ -543,6 +767,16 @@ async function startServer() {
       const normalizedDimensions = rawDimensions.map((d: Record<string, unknown>) => ({
         key: String(d.key || 'visual-style'),
         label: String(d.label || 'Dimensi'),
+        score: clampScore(d.score),
+        note: String(d.note || ''),
+      }));
+
+      const rawSilentDims = Array.isArray(parsed.silentSellingDimensions)
+        ? parsed.silentSellingDimensions
+        : [];
+      const normalizedSilentDims = rawSilentDims.map((d: Record<string, unknown>) => ({
+        key: String(d.key || 'hook-3s'),
+        label: String(d.label || 'Silent Selling'),
         score: clampScore(d.score),
         note: String(d.note || ''),
       }));
@@ -568,9 +802,16 @@ async function startServer() {
         ok: true,
         audit: {
           overallScore,
+          visualConsistencyScore,
+          silentSellingScore,
           verdict,
           executiveSummary: String(parsed.executiveSummary || ''),
           dimensions: normalizedDimensions,
+          silentSellingDimensions: normalizedSilentDims,
+          segmentClashDetected: Boolean(parsed.segmentClashDetected),
+          segmentClashRecommendation: String(parsed.segmentClashRecommendation || ''),
+          vpTests: parsed.vpTests || undefined,
+          copyRevisionKit: parsed.copyRevisionKit || undefined,
           detectedColors: normalizedColors,
           strengths: Array.isArray(parsed.strengths) ? parsed.strengths.map(String) : [],
           deviations: Array.isArray(parsed.deviations) ? parsed.deviations : [],

@@ -9,7 +9,8 @@ function verdictLabel(verdict: BrandAuditRecord['verdict']): string {
 }
 
 /**
- * Generates a clean, client-ready PDF report for a single audit or multi-channel scorecard.
+ * Generates a client-ready PDF report featuring Dual Scoring (Visual Identity + Silent Selling),
+ * 3 VP Tests verdict, Before->After Copy Revision Kit, and multi-channel summary.
  */
 export function exportBrandAuditPdf(
   brief: BriefProject,
@@ -39,8 +40,8 @@ export function exportBrandAuditPdf(
 
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14);
-  doc.text('LAPORAN AUDIT KONSISTENSI BRAND', margin, 13);
+  doc.setFontSize(13.5);
+  doc.text('LAPORAN DUAL AUDIT: IDENTITAS VISUAL & SILENT SELLING', margin, 13);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
@@ -59,19 +60,18 @@ export function exportBrandAuditPdf(
   y = 38;
   doc.setTextColor(15, 23, 42);
 
-  // Brand Brain Snapshot
+  // Brand Brain & Packaging VP Snapshot
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.text('Acuan Brand Brain Aktif', margin, y);
+  doc.setFontSize(10.5);
+  doc.text('Acuan Brand Brain & Packaging Value Proposition', margin, y);
   y += 5;
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(51, 65, 85);
   const brainLines = [
-    `Tagline: ${brandBrain.tagline || '-'}`,
-    `USP: ${brandBrain.usp || '-'}`,
-    `Tone of Voice: ${brandBrain.toneOfVoice || '-'}`,
+    `Hook Panel Depan: ${brandBrain.packagingVP?.frontOfPack?.primaryHook || brandBrain.tagline || '-'}`,
+    `Bukti Teknis: ${brandBrain.packagingVP?.frontOfPack?.technicalProof || brandBrain.usp || '-'}`,
     `Palet Warna: ${brandBrain.primaryColors.join(' · ') || '-'}`,
     `Tipografi: ${brandBrain.typographyDisplay} / ${brandBrain.typographyBody}`,
   ];
@@ -87,25 +87,27 @@ export function exportBrandAuditPdf(
   doc.line(margin, y, pageWidth - margin, y);
   y += 7;
 
-  // Cross-Channel Summary if multiple audits exist
+  // Cross-Channel Summary
   if (audits.length > 0) {
     const avg = Math.round(audits.reduce((sum, a) => sum + a.overallScore, 0) / audits.length);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
+    doc.setFontSize(10.5);
     doc.setTextColor(15, 23, 42);
-    doc.text(`Ringkasan Lintas Kanal (${audits.length} Aset • Rata-rata ${avg}/100)`, margin, y);
-    y += 6;
+    doc.text(`Ringkasan Lintas Kanal (${audits.length} Aset • Gabungan ${avg}/100)`, margin, y);
+    y += 5.5;
 
     doc.setFontSize(8.5);
     for (const item of audits) {
       ensureSpace(6);
       const chLabel = AUDIT_CHANNEL_MAP[item.channel]?.shortLabel || item.channel;
+      const vis = item.visualConsistencyScore ?? item.overallScore;
+      const ss = item.silentSellingScore ?? item.overallScore;
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(15, 23, 42);
-      doc.text(`[${chLabel}] ${item.assetTitle.slice(0, 58)}`, margin, y);
+      doc.text(`[${chLabel}] ${item.assetTitle.slice(0, 48)}`, margin, y);
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(71, 85, 105);
-      doc.text(`${item.overallScore}/100  —  ${verdictLabel(item.verdict)}`, pageWidth - margin, y, { align: 'right' });
+      doc.text(`Visual ${vis} | VP ${ss} — ${verdictLabel(item.verdict)}`, pageWidth - margin, y, { align: 'right' });
       y += 5;
     }
     y += 4;
@@ -120,17 +122,22 @@ export function exportBrandAuditPdf(
     y += 7;
 
     const chName = AUDIT_CHANNEL_MAP[record.channel]?.label || record.channel;
+    const vis = record.visualConsistencyScore ?? record.overallScore;
+    const ss = record.silentSellingScore ?? record.overallScore;
+
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(11);
     doc.setTextColor(15, 23, 42);
     doc.text(`${record.assetTitle} (${chName})`, margin, y);
-    y += 5;
+    y += 5.5;
 
     doc.setFontSize(9.5);
-    if (record.overallScore >= 80) doc.setTextColor(22, 163, 74);
-    else if (record.overallScore >= 60) doc.setTextColor(217, 119, 6);
-    else doc.setTextColor(220, 38, 38);
-    doc.text(`Skor Kesesuaian: ${record.overallScore}/100  —  ${verdictLabel(record.verdict)}`, margin, y);
+    doc.setTextColor(15, 23, 42);
+    doc.text(
+      `Skor 1 (Identitas Visual): ${vis}/100    |    Skor 2 (VP & Silent Selling): ${ss}/100`,
+      margin,
+      y
+    );
     y += 5.5;
 
     doc.setTextColor(51, 65, 85);
@@ -141,14 +148,44 @@ export function exportBrandAuditPdf(
     doc.text(summaryWrapped, margin, y);
     y += summaryWrapped.length * 4.2 + 3;
 
-    // Dimensions
+    if (record.segmentClashDetected && record.segmentClashRecommendation) {
+      const clashLine = `PERINGATAN TABRAKAN SEGMEN SKU: ${record.segmentClashRecommendation}`;
+      const wrapped = doc.splitTextToSize(clashLine, maxWidth);
+      ensureSpace(wrapped.length * 4.2 + 2);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(180, 83, 9);
+      doc.text(wrapped, margin, y);
+      y += wrapped.length * 4.2 + 2.5;
+    }
+
+    // Silent Selling 5 params
+    if (record.silentSellingDimensions && record.silentSellingDimensions.length > 0) {
+      ensureSpace(10);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      doc.text('Skor 2 — Audit 5 Parameter Silent Selling:', margin, y);
+      y += 4.5;
+      doc.setFont('helvetica', 'normal');
+      for (const dim of record.silentSellingDimensions) {
+        const dimLine = `• ${dim.label}: ${dim.score}/100 — ${dim.note}`;
+        const wrapped = doc.splitTextToSize(dimLine, maxWidth - 2);
+        ensureSpace(wrapped.length * 4 + 1.5);
+        doc.setTextColor(51, 65, 85);
+        doc.text(wrapped, margin + 2, y);
+        y += wrapped.length * 4 + 1.5;
+      }
+      y += 2;
+    }
+
+    // Visual 6 dimensions
+    ensureSpace(10);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(15, 23, 42);
-    doc.text('Skor Per Dimensi:', margin, y);
+    doc.text('Skor 1 — Audit 6 Dimensi Identitas Visual:', margin, y);
     y += 4.5;
     doc.setFont('helvetica', 'normal');
     for (const dim of record.dimensions) {
-      const dimLine = `${dim.label}: ${dim.score}/100 — ${dim.note}`;
+      const dimLine = `• ${dim.label}: ${dim.score}/100 — ${dim.note}`;
       const wrapped = doc.splitTextToSize(dimLine, maxWidth - 2);
       ensureSpace(wrapped.length * 4 + 1.5);
       doc.setTextColor(51, 65, 85);
@@ -156,19 +193,51 @@ export function exportBrandAuditPdf(
       y += wrapped.length * 4 + 1.5;
     }
 
-    if (record.deviations.length > 0) {
+    // 3 VP Tests Verdict
+    if (record.vpTests) {
       y += 2;
-      ensureSpace(10);
+      ensureSpace(16);
       doc.setFont('helvetica', 'bold');
-      doc.setTextColor(185, 28, 28);
-      doc.text('Temuan Deviasi:', margin, y);
+      doc.setTextColor(15, 23, 42);
+      doc.text('Vonis 3 Alat Uji Value Proposition:', margin, y);
       y += 4.5;
       doc.setFont('helvetica', 'normal');
-      doc.setTextColor(51, 65, 85);
-      for (const dev of record.deviations) {
-        const line = `• [${dev.severity.toUpperCase()}] ${dev.area}: ${dev.issue} (${dev.evidence})`;
+      const tests = [
+        `1. Uji "Lalu Kenapa?": [${record.vpTests.soWhat.verdict}] ${record.vpTests.soWhat.reason}`,
+        `2. Uji "Bisa Dibantah?": [${record.vpTests.provable.verdict}] ${record.vpTests.provable.reason}`,
+        `3. Uji "Bisa Ditiru Pesaing?": [${record.vpTests.competitorCopyable.verdict}] ${record.vpTests.competitorCopyable.reason}`,
+      ];
+      for (const t of tests) {
+        const wrapped = doc.splitTextToSize(t, maxWidth - 2);
+        ensureSpace(wrapped.length * 4 + 1.5);
+        doc.setTextColor(51, 65, 85);
+        doc.text(wrapped, margin + 2, y);
+        y += wrapped.length * 4 + 1.5;
+      }
+    }
+
+    // Before -> After Copy Revision Kit
+    if (record.copyRevisionKit) {
+      y += 2;
+      ensureSpace(16);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      doc.text('Paket Revisi Teks Desain (Before -> After Tanpa Foto Ulang):', margin, y);
+      y += 4.5;
+      doc.setFont('helvetica', 'normal');
+      const kit = record.copyRevisionKit;
+      const entries = [
+        { label: 'Headline Depan', pair: kit.frontHeadline },
+        { label: 'Sub-headline Bukti', pair: kit.proofSubheadline },
+        { label: 'Label Harga/Varian', pair: kit.priceVariantLabel },
+        { label: 'Trust Signals', pair: kit.trustSignals },
+        { label: 'Footer CTA', pair: kit.footerCta },
+      ];
+      for (const e of entries) {
+        const line = `• ${e.label} | Before: ${e.pair.before}  ==>  After: ${e.pair.after}`;
         const wrapped = doc.splitTextToSize(line, maxWidth - 2);
         ensureSpace(wrapped.length * 4 + 1.5);
+        doc.setTextColor(51, 65, 85);
         doc.text(wrapped, margin + 2, y);
         y += wrapped.length * 4 + 1.5;
       }
@@ -179,7 +248,7 @@ export function exportBrandAuditPdf(
       ensureSpace(10);
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(15, 23, 42);
-      doc.text('Rekomendasi Perbaikan:', margin, y);
+      doc.text('Checklist Perbaikan Desainer:', margin, y);
       y += 4.5;
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(51, 65, 85);
@@ -197,5 +266,5 @@ export function exportBrandAuditPdf(
   }
 
   const safeSlug = brief.brandName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  doc.save(`brand-audit-${safeSlug}.pdf`);
+  doc.save(`dual-brand-audit-${safeSlug}.pdf`);
 }

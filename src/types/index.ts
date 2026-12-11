@@ -257,6 +257,7 @@ export interface BriefProject {
   packagingProject?: PackagingProject;
   brandBrain?: BrandBrainProfile;
   brandAudits?: BrandAuditRecord[];
+  auditRevisionNote?: string;
   approvalNotes?: string;
   verifiedBy?: string;
   verifiedAt?: string;
@@ -272,6 +273,32 @@ export interface BrandBrainKnowledgeDoc {
   sourceType: 'brandbook' | 'website' | 'brief' | 'notes';
   summary: string;
   addedAt: string;
+}
+
+export interface PackagingSegmentFocus {
+  retail: string;
+  giftHampers: string;
+  b2bWholesale: string;
+}
+
+export interface FrontOfPackHierarchy {
+  primaryHook: string;        // 3-6 kata hook pembeda nyata (anti-klise)
+  technicalProof: string;     // Bukti teknis / material singkat
+  trustBadgeSlots: string[];  // BPOM / P-IRT / Halal (atau [Wajib Verifikasi Klien])
+  netWeightSlot: string;      // Netto / berat bersih jelas
+}
+
+export interface BackOfPackCompliance {
+  measuredUsageSteps: string[]; // Cara pakai terukur dengan takaran pasti
+  ethicsDisclaimer: string;     // Batas etika & anti-overclaim medis
+  verificationFlags: string[];  // Daftar data yang masih [Wajib Verifikasi Klien]
+}
+
+export interface PackagingValueProposition {
+  segments: PackagingSegmentFocus;
+  vpOneLiner: string;
+  frontOfPack: FrontOfPackHierarchy;
+  backOfPack: BackOfPackCompliance;
 }
 
 export interface BrandBrainProfile {
@@ -298,6 +325,7 @@ export interface BrandBrainProfile {
   logoReferenceUrl: string | null;
   websiteUrl: string;
   instagramHandle: string;
+  packagingVP?: PackagingValueProposition;
   knowledgeDocs: BrandBrainKnowledgeDoc[];
   updatedAt: string;
 }
@@ -318,6 +346,46 @@ export interface BrandAuditDimensionScore {
   label: string;
   score: number; // 0 - 100
   note: string;
+}
+
+export type SilentSellingDimensionKey =
+  | 'hook-3s'
+  | 'segment-clash'
+  | 'rational-value'
+  | 'trust-ethics'
+  | 'cta-mobile';
+
+export interface SilentSellingDimensionScore {
+  key: SilentSellingDimensionKey;
+  label: string;
+  score: number; // 0 - 100
+  note: string;
+}
+
+export type VpTestVerdict = 'LOLOS' | 'SETENGAH LOLOS' | 'BELUM LOLOS';
+
+export interface VpTestItem {
+  verdict: VpTestVerdict;
+  reason: string;
+}
+
+export interface ThreeVpTestsResult {
+  soWhat: VpTestItem;              // 1. Uji "Lalu Kenapa?"
+  provable: VpTestItem;            // 2. Uji "Bisa Dibantah?"
+  competitorCopyable: VpTestItem;  // 3. Uji "Bisa Ditiru Pesaing?"
+}
+
+export interface CopyBeforeAfterPair {
+  before: string;
+  after: string;
+}
+
+export interface CopyRevisionKit {
+  frontHeadline: CopyBeforeAfterPair;
+  proofSubheadline: CopyBeforeAfterPair;
+  priceVariantLabel: CopyBeforeAfterPair;
+  trustSignals: CopyBeforeAfterPair;
+  footerCta: CopyBeforeAfterPair;
 }
 
 export interface BrandAuditDeviation {
@@ -342,10 +410,17 @@ export interface BrandAuditRecord {
   assetPreviewUrl: string | null;
   websiteUrl?: string;
   copyText?: string;
-  overallScore: number; // 0 - 100
+  overallScore: number; // 0 - 100 (combined average for backward compat)
+  visualConsistencyScore?: number; // Skor 1: Estetika & Konsistensi Identitas Visual (0 - 100)
+  silentSellingScore?: number;     // Skor 2: Kekuatan Value Proposition & Silent Selling (0 - 100)
   verdict: BrandAuditVerdict;
   executiveSummary: string;
   dimensions: BrandAuditDimensionScore[];
+  silentSellingDimensions?: SilentSellingDimensionScore[];
+  segmentClashDetected?: boolean;
+  segmentClashRecommendation?: string;
+  vpTests?: ThreeVpTestsResult;
+  copyRevisionKit?: CopyRevisionKit;
   detectedColors: string[];
   strengths: string[];
   deviations: BrandAuditDeviation[];

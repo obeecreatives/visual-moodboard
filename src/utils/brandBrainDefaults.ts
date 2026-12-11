@@ -2,6 +2,7 @@ import {
   BrandAuditChannel,
   BrandBrainProfile,
   BriefProject,
+  PackagingValueProposition,
 } from '../types';
 import { normalizeHex } from './colorSpecs';
 
@@ -75,6 +76,73 @@ export const AUDIT_CHANNEL_MAP: Record<BrandAuditChannel, ChannelMeta> = AUDIT_C
   {} as Record<BrandAuditChannel, ChannelMeta>
 );
 
+export function createDefaultPackagingVP(brief?: Partial<BriefProject>): PackagingValueProposition {
+  const brandName = brief?.brandName || 'Brand Klien';
+  const spec = brief?.packagingSpec;
+  const verificationFlags: string[] = [];
+
+  const trustBadgeSlots: string[] = [];
+  if (spec?.bpomNumber?.trim()) {
+    trustBadgeSlots.push(spec.bpomNumber.trim());
+  } else {
+    trustBadgeSlots.push('Nomor BPOM: [Wajib Verifikasi Klien]');
+    verificationFlags.push('Nomor BPOM belum tersedia [Wajib Verifikasi Klien]');
+  }
+  if (spec?.pirtNumber?.trim()) {
+    trustBadgeSlots.push(spec.pirtNumber.trim());
+  } else {
+    trustBadgeSlots.push('Nomor P-IRT: [Wajib Verifikasi Klien]');
+    verificationFlags.push('Nomor P-IRT belum tersedia [Wajib Verifikasi Klien]');
+  }
+  if (spec?.halalNumber?.trim()) {
+    trustBadgeSlots.push(`HALAL ${spec.halalNumber.trim()}`);
+  } else {
+    trustBadgeSlots.push('Nomor Sertifikat Halal: [Wajib Verifikasi Klien]');
+    verificationFlags.push('Nomor Sertifikat Halal belum tersedia [Wajib Verifikasi Klien]');
+  }
+
+  const netWeightSlot = spec?.netto?.trim()
+    ? `Netto: ${spec.netto.trim()}`
+    : 'Netto / Berat Bersih: [Wajib Verifikasi Klien]';
+  if (!spec?.netto?.trim()) {
+    verificationFlags.push('Berat bersih (Netto) per varian [Wajib Verifikasi Klien]');
+  }
+
+  const technicalProof = spec?.ingredients?.trim()
+    ? spec.ingredients.trim()
+    : 'Bukti bahan / proses teknis utama [Wajib Verifikasi Klien]';
+
+  const primaryHook = spec?.tagline?.trim()
+    ? spec.tagline.trim()
+    : `${brandName} · Pembeda Utama [Wajib Verifikasi Klien]`;
+
+  return {
+    segments: {
+      retail: `Kemasan harian / ukuran coba untuk ${spec?.targetMarketDesc || 'pembeli rumah tangga'} — tonjolkan manfaat langsung, porsi per saji, dan harga per pakai.`,
+      giftHampers: `Edisi kado / hampers untuk momen spesial — tonjolkan presentasi box/finishing premium, cerita asal bahan, dan kartu ucapan tanpa harga grosir.`,
+      b2bWholesale: `Kemasan curah / refill / karton untuk kafe, reseller, atau HORECA — tonjolkan efisiensi biaya per saji, konsistensi pasokan, dan MOQ [Wajib Verifikasi Klien].`,
+    },
+    vpOneLiner: `Untuk ${spec?.targetMarketDesc || 'pembeli yang mengutamakan kejelasan mutu'}, ${brandName} menghadirkan ${technicalProof} sehingga lebih meyakinkan sejak 3 detik pertama di rak maupun layar HP.`,
+    frontOfPack: {
+      primaryHook,
+      technicalProof,
+      trustBadgeSlots,
+      netWeightSlot,
+    },
+    backOfPack: {
+      measuredUsageSteps: [
+        spec?.nutritionFacts?.trim()
+          ? `Takaran acuan: ${spec.nutritionFacts.trim()}`
+          : 'Takaran pasti per sajian (mis. 1 sdm / 15 ml ke 200 ml air) [Wajib Verifikasi Klien]',
+        'Simpan di tempat sejuk, kering, tertutup rapat, dan jauh dari paparan sinar matahari langsung.',
+      ],
+      ethicsDisclaimer:
+        'Produk pangan/konsumsi harian untuk membantu melengkapi kebutuhan gaya hidup sehat — bukan obat dan tidak ditujukan untuk mendiagnosis, mengobati, atau menyembuhkan penyakit tertentu.',
+      verificationFlags,
+    },
+  };
+}
+
 export function createDefaultBrandBrain(brief?: Partial<BriefProject>): BrandBrainProfile {
   const brandName = brief?.brandName || 'Brand Klien';
   const category = brief?.category || 'Produk & Layanan';
@@ -137,6 +205,7 @@ export function createDefaultBrandBrain(brief?: Partial<BriefProject>): BrandBra
     logoReferenceUrl: brief?.mockupConfig?.logo || null,
     websiteUrl: urlMatch ? (urlMatch[0].startsWith('http') ? urlMatch[0] : `https://${urlMatch[0]}`) : '',
     instagramHandle: igMatch ? igMatch[0] : '',
+    packagingVP: createDefaultPackagingVP(brief),
     knowledgeDocs: [],
     updatedAt: new Date().toISOString(),
   };
@@ -169,6 +238,7 @@ export function mergeBriefIntoBrandBrain(
       base.coreValues.length > 0
         ? base.coreValues
         : derived.coreValues,
+    packagingVP: base.packagingVP || derived.packagingVP,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -328,6 +398,13 @@ export function parseExternalBrandBrainJson(
           : defaults.logoReferenceUrl,
     websiteUrl: asString(root.websiteUrl || root.website || root.url, defaults.websiteUrl),
     instagramHandle: asString(root.instagramHandle || root.instagram, defaults.instagramHandle),
+    packagingVP:
+      root.packagingVP && typeof root.packagingVP === 'object'
+        ? {
+            ...(defaults.packagingVP || createDefaultPackagingVP(fallbackBrief)),
+            ...(root.packagingVP as Partial<PackagingValueProposition>),
+          }
+        : defaults.packagingVP,
     knowledgeDocs: Array.isArray(root.knowledgeDocs) ? root.knowledgeDocs : defaults.knowledgeDocs,
     updatedAt: new Date().toISOString(),
   };

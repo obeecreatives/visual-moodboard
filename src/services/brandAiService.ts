@@ -10,6 +10,15 @@ export interface ExtractBrandBrainRequest {
   category?: string;
   websiteUrl?: string;
   rawText?: string;
+  briefContext?: {
+    clientName?: string;
+    notes?: string;
+    lookfeel?: string[];
+    captionStyle?: string;
+    targetMarketEconomy?: string;
+    targetMarketAge?: string;
+    packagingSpec?: BriefProject['packagingSpec'];
+  };
   fileBase64?: string;
   fileMimeType?: string;
 }
@@ -76,6 +85,7 @@ export async function analyzeBrandAssetViaAi(
       brandName: payload.brief.brandName,
       clientName: payload.brief.clientName,
       category: payload.brief.category,
+      packagingSpec: payload.brief.packagingSpec,
       brandBrain: payload.brandBrain,
       channel: payload.channel,
       assetTitle: payload.assetTitle,

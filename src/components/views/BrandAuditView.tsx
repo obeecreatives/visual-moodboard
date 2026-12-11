@@ -5,6 +5,8 @@ import {
   BrandAuditRecord,
   BrandBrainProfile,
   BriefProject,
+  CopyRevisionKit,
+  VpTestVerdict,
 } from '../../types';
 import {
   AUDIT_CHANNELS,
@@ -13,10 +15,12 @@ import {
   createCompactThumbnail,
   createDefaultBrandBrain,
 } from '../../utils/brandBrainDefaults';
+import { createDefaultPackagingProject } from '../../utils/packagingDefaults';
 import { analyzeBrandAssetViaAi } from '../../services/brandAiService';
 import { exportBrandAuditPdf } from '../../utils/brandAuditPdf';
 import {
   AlertTriangle,
+  ArrowRight,
   Brain,
   Check,
   CheckCircle2,
@@ -27,8 +31,12 @@ import {
   Image as ImageIcon,
   Layers,
   Loader2,
+  Package,
   ScanSearch,
   Search,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
   Trash2,
   Upload,
   X,
@@ -42,16 +50,16 @@ interface BrandAuditViewProps {
   onNotify: (message: string) => void;
 }
 
-function getVerdictMeta(verdict: BrandAuditRecord['verdict']) {
-  if (verdict === 'on-brand') {
+function getScoreTone(score: number) {
+  if (score >= 80) {
     return {
-      label: 'Selaras (On-Brand)',
+      label: 'Kuat / Selaras',
       textColor: 'text-emerald-500',
       barColor: 'bg-emerald-500',
       strokeColor: '#10b981',
     };
   }
-  if (verdict === 'needs-adjustment') {
+  if (score >= 60) {
     return {
       label: 'Perlu Penyesuaian',
       textColor: 'text-amber-500',
@@ -60,17 +68,31 @@ function getVerdictMeta(verdict: BrandAuditRecord['verdict']) {
     };
   }
   return {
-    label: 'Menyimpang (Off-Brand)',
+    label: 'Lemah / Menyimpang',
     textColor: 'text-red-500',
     barColor: 'bg-red-500',
     strokeColor: '#ef4444',
   };
 }
 
-function getScoreBarClass(score: number): string {
-  if (score >= 80) return 'bg-emerald-500';
-  if (score >= 60) return 'bg-amber-500';
-  return 'bg-red-500';
+function getVerdictMeta(verdict: BrandAuditRecord['verdict']) {
+  if (verdict === 'on-brand') {
+    return { label: 'Selaras (On-Brand)', textColor: 'text-emerald-500' };
+  }
+  if (verdict === 'needs-adjustment') {
+    return { label: 'Perlu Penyesuaian', textColor: 'text-amber-500' };
+  }
+  return { label: 'Menyimpang (Off-Brand)', textColor: 'text-red-500' };
+}
+
+function getVpTestStyle(verdict: VpTestVerdict) {
+  if (verdict === 'LOLOS') {
+    return { textColor: 'text-emerald-500', borderColor: 'border-emerald-500/30', bgColor: 'bg-emerald-500/10' };
+  }
+  if (verdict === 'SETENGAH LOLOS') {
+    return { textColor: 'text-amber-500', borderColor: 'border-amber-500/30', bgColor: 'bg-amber-500/10' };
+  }
+  return { textColor: 'text-red-500', borderColor: 'border-red-500/30', bgColor: 'bg-red-500/10' };
 }
 
 function isSafeHttpUrl(raw?: string): boolean {
@@ -82,6 +104,14 @@ function isSafeHttpUrl(raw?: string): boolean {
     return false;
   }
 }
+
+const REVISION_SLOTS: { key: keyof CopyRevisionKit; label: string }[] = [
+  { key: 'frontHeadline', label: 'Headline Depan (Hook 3 Detik)' },
+  { key: 'proofSubheadline', label: 'Sub-headline Bukti Teknis' },
+  { key: 'priceVariantLabel', label: 'Label Harga / Varian & Anchoring' },
+  { key: 'trustSignals', label: 'Trust Signals & Legalitas' },
+  { key: 'footerCta', label: 'Footer CTA & Jalur Beli Mobile' },
+];
 
 export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
   brief,
@@ -101,7 +131,7 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
   );
 
   // New audit input states
-  const [channel, setChannel] = useState<BrandAuditChannel>('instagram-feed');
+  const [channel, setChannel] = useState<BrandAuditChannel>('packaging');
   const [assetTitle, setAssetTitle] = useState('');
   const [websiteUrl, setWebsiteUrl] = useState(brandBrain.websiteUrl || '');
   const [copyText, setCopyText] = useState('');
@@ -144,18 +174,32 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
     });
   }, [audits, historyFilterChannel, historyQuery]);
 
-  // Cross-channel metrics
+  // Cross-channel metrics with Dual Scoring averages
   const channelStats = useMemo(() => {
     return AUDIT_CHANNELS.map(ch => {
       const list = audits.filter(a => a.channel === ch.id);
-      const avg =
+      const avgVisual =
+        list.length > 0
+          ? Math.round(
+              list.reduce((sum, a) => sum + (a.visualConsistencyScore ?? a.overallScore), 0) / list.length
+            )
+          : null;
+      const avgSilent =
+        list.length > 0
+          ? Math.round(
+              list.reduce((sum, a) => sum + (a.silentSellingScore ?? a.overallScore), 0) / list.length
+            )
+          : null;
+      const avgCombined =
         list.length > 0
           ? Math.round(list.reduce((sum, a) => sum + a.overallScore, 0) / list.length)
           : null;
       return {
         ...ch,
         count: list.length,
-        avgScore: avg,
+        avgVisual,
+        avgSilent,
+        avgScore: avgCombined,
         latest: list[0] || null,
       };
     });
@@ -222,7 +266,7 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
     const activeCopy = copyText.trim();
 
     if (!uploadedAsset && !activeUrl && !activeCopy) {
-      setAnalyzeError('Unggah gambar/screenshot aset, masukkan URL website, atau tulis caption/copywriting untuk dianalisa.');
+      setAnalyzeError('Unggah gambar/screenshot aset, masukkan URL website, atau tulis teks/caption untuk dianalisa.');
       return;
     }
 
@@ -272,9 +316,16 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
         websiteUrl: response.audit.validatedUrl || (activeUrl || undefined),
         copyText: activeCopy || undefined,
         overallScore: response.audit.overallScore,
+        visualConsistencyScore: response.audit.visualConsistencyScore ?? response.audit.overallScore,
+        silentSellingScore: response.audit.silentSellingScore ?? response.audit.overallScore,
         verdict: response.audit.verdict,
         executiveSummary: response.audit.executiveSummary,
         dimensions: response.audit.dimensions,
+        silentSellingDimensions: response.audit.silentSellingDimensions,
+        segmentClashDetected: response.audit.segmentClashDetected,
+        segmentClashRecommendation: response.audit.segmentClashRecommendation,
+        vpTests: response.audit.vpTests,
+        copyRevisionKit: response.audit.copyRevisionKit,
         detectedColors: response.audit.detectedColors,
         strengths: response.audit.strengths,
         deviations: response.audit.deviations,
@@ -290,7 +341,9 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
       setUploadedAsset(null);
       setAssetTitle('');
       setCopyText('');
-      onNotify(`Analisa selesai: ${newRecord.assetTitle} (${newRecord.overallScore}/100)`);
+      onNotify(
+        `Analisa selesai — Visual ${newRecord.visualConsistencyScore}/100 · Silent Selling ${newRecord.silentSellingScore}/100`
+      );
     } catch (err: unknown) {
       setAnalyzeError(err instanceof Error ? err.message : 'Gagal menjalankan analisa visual.');
     } finally {
@@ -320,27 +373,94 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
     onNotify('Riwayat audit dihapus.');
   };
 
-  const handleCopySummary = (record: BrandAuditRecord) => {
+  const buildRevisionBlockText = (record: BrandAuditRecord): string => {
+    const kit = record.copyRevisionKit;
     const chLabel = AUDIT_CHANNEL_MAP[record.channel]?.label || record.channel;
-    const text = [
-      `HASIL AUDIT KONSISTENSI BRAND — ${brief.brandName}`,
+    const visScore = record.visualConsistencyScore ?? record.overallScore;
+    const ssScore = record.silentSellingScore ?? record.overallScore;
+    const lines = [
+      `REVISI VP & SILENT SELLING — ${brief.brandName}`,
       `Materi: ${record.assetTitle} (${chLabel})`,
-      `Skor Kesesuaian: ${record.overallScore}/100 (${getVerdictMeta(record.verdict).label})`,
+      `Skor Identitas Visual: ${visScore}/100 | Skor Silent Selling: ${ssScore}/100`,
+    ];
+
+    if (record.vpTests) {
+      lines.push(
+        '',
+        'Vonis 3 Alat Uji VP:',
+        `- Uji "Lalu Kenapa?": ${record.vpTests.soWhat.verdict} (${record.vpTests.soWhat.reason})`,
+        `- Uji "Bisa Dibantah?": ${record.vpTests.provable.verdict} (${record.vpTests.provable.reason})`,
+        `- Uji "Bisa Ditiru Pesaing?": ${record.vpTests.competitorCopyable.verdict} (${record.vpTests.competitorCopyable.reason})`
+      );
+    }
+
+    if (record.segmentClashDetected && record.segmentClashRecommendation) {
+      lines.push('', `Peringatan Tabrakan Segmen SKU: ${record.segmentClashRecommendation}`);
+    }
+
+    if (kit) {
+      lines.push('', 'Paket Revisi Copy Desain (Before -> After Tanpa Foto Ulang):');
+      for (const slot of REVISION_SLOTS) {
+        const pair = kit[slot.key];
+        if (pair) {
+          lines.push(`• ${slot.label}`);
+          lines.push(`  Before: ${pair.before}`);
+          lines.push(`  After : ${pair.after}`);
+        }
+      }
+    }
+
+    return lines.join('\n');
+  };
+
+  const handleCopyText = (text: string, label: string) => {
+    navigator.clipboard
+      .writeText(text)
+      .then(() => onNotify(`${label} disalin ke clipboard.`))
+      .catch(() => onNotify('Tidak dapat mengakses clipboard.'));
+  };
+
+  const handleCopySummary = (record: BrandAuditRecord) => {
+    const fullText = [
+      buildRevisionBlockText(record),
       '',
       `Ringkasan: ${record.executiveSummary}`,
       '',
-      'Skor Dimensi:',
-      ...record.dimensions.map(d => `- ${d.label}: ${d.score}/100 (${d.note})`),
-      '',
-      'Rekomendasi Perbaikan:',
+      'Checklist Perbaikan:',
       ...record.actionItems.map(a => `- [${a.priority.toUpperCase()}] ${a.title}: ${a.detail}`),
     ].join('\n');
+    handleCopyText(fullText, 'Ringkasan audit lengkap');
+  };
 
-    navigator.clipboard.writeText(text).then(() => {
-      onNotify('Ringkasan hasil audit disalin ke clipboard.');
-    }).catch(() => {
-      onNotify('Tidak dapat mengakses clipboard.');
+  const handleApplyRevisionToPackaging = (record: BrandAuditRecord) => {
+    if (!record.copyRevisionKit) return;
+    const basePkg = brief.packagingProject || createDefaultPackagingProject(brief);
+    const kit = record.copyRevisionKit;
+    onUpdateBrief({
+      mockupConfig: {
+        ...brief.mockupConfig,
+        prodTag: kit.frontHeadline.after || brief.mockupConfig.prodTag,
+      },
+      packagingProject: {
+        ...basePkg,
+        brandCopy: {
+          ...basePkg.brandCopy,
+          tagline: kit.frontHeadline.after || basePkg.brandCopy.tagline,
+          flavorNotes: kit.proofSubheadline.after || basePkg.brandCopy.flavorNotes,
+          certifications: kit.trustSignals.after || basePkg.brandCopy.certifications,
+        },
+      },
     });
+    onNotify('Copy revisi panel depan & trust signals diterapkan ke Studio Kemasan.');
+  };
+
+  const handleSendRevisionToClientReview = (record: BrandAuditRecord) => {
+    const revisionText = buildRevisionBlockText(record);
+    onUpdateBrief({
+      auditRevisionNote: revisionText,
+      status: brief.status === 'approved' ? brief.status : 'revision',
+    });
+    onNotify('Paket revisi VP & Silent Selling dikirim ke Portal Review Klien.');
   };
 
   const surfaceClass = isDark
@@ -356,6 +476,49 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
 
   const activeChannelMeta = AUDIT_CHANNEL_MAP[channel];
   const projectLogo = brandBrain.logoReferenceUrl || brief.mockupConfig.logo;
+
+  const renderScoreGauge = (score: number, title: string, subtitle: string) => {
+    const tone = getScoreTone(score);
+    const circumference = 2 * Math.PI * 30;
+    const dashOffset = circumference - (score / 100) * circumference;
+
+    return (
+      <div className={`flex items-center gap-3.5 rounded-xl border p-3.5 ${subtleSurface}`}>
+        <div className="relative flex h-18 w-18 items-center justify-center shrink-0">
+          <svg className="h-18 w-18 -rotate-90" viewBox="0 0 72 72" aria-label={`${title} ${score} dari 100`}>
+            <circle
+              cx="36"
+              cy="36"
+              r="30"
+              fill="none"
+              stroke={isDark ? '#1e293b' : '#e2e8f0'}
+              strokeWidth="6"
+            />
+            <circle
+              cx="36"
+              cy="36"
+              r="30"
+              fill="none"
+              stroke={tone.strokeColor}
+              strokeWidth="6"
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              strokeDashoffset={dashOffset}
+            />
+          </svg>
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <span className="font-mono text-lg font-bold tabular-nums leading-none">{score}</span>
+            <span className={`text-[9px] font-mono ${mutedText}`}>/100</span>
+          </div>
+        </div>
+        <div className="min-w-0 space-y-0.5">
+          <div className="text-xs font-semibold leading-snug">{title}</div>
+          <div className={`text-[11px] font-semibold ${tone.textColor}`}>{tone.label}</div>
+          <p className={`text-[11px] leading-snug ${mutedText}`}>{subtitle}</p>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="mx-auto max-w-[1440px] space-y-6">
@@ -373,16 +536,16 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
                 <>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono tabular-nums font-semibold text-red-500">
-                    Rata-rata lintas kanal {overallCrossChannelScore}/100
+                    Skor gabungan {overallCrossChannelScore}/100
                   </span>
                 </>
               )}
             </div>
             <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight">
-              AI Brand Audit &amp; Analisa Visual Lintas Kanal
+              AI Brand Audit — Dual Scoring: Estetika Visual + Silent Selling
             </h1>
             <p className={`text-xs sm:text-sm max-w-3xl ${mutedText}`}>
-              Uji kesesuaian logo, foto produk, poster, feed Instagram, halaman website, hingga kemasan terhadap Brand Brain klien secara objektif dengan skor 6 dimensi dan daftar perbaikan konkret.
+              Uji desain logo, kemasan depan/belakang, Set Kemasan/poster lineup, hasil Photo Studio, feed IG, maupun website dengan 2 skor terpisah: Konsistensi Identitas Visual dan Kekuatan Value Proposition, lengkap dengan 3 Alat Uji VP &amp; Paket Copy Revisi.
             </p>
           </div>
 
@@ -397,13 +560,15 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
               }`}
             >
               <Brain size={14} />
-              Edit Brand Brain
+              Edit Brand Brain &amp; VP
             </button>
 
             <button
               type="button"
               disabled={audits.length === 0}
-              onClick={() => exportBrandAuditPdf(brief, brandBrain, audits, rightMode === 'detail' ? selectedAudit : null)}
+              onClick={() =>
+                exportBrandAuditPdf(brief, brandBrain, audits, rightMode === 'detail' ? selectedAudit : null)
+              }
               className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-40 transition whitespace-nowrap shrink-0"
             >
               <Download size={14} />
@@ -431,15 +596,17 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
               >
                 <div className="flex items-center justify-between gap-1">
                   <span className="text-xs font-semibold truncate">{st.shortLabel}</span>
-                  <span className={`font-mono text-[11px] tabular-nums font-bold ${
-                    st.avgScore === null
-                      ? mutedText
-                      : st.avgScore >= 80
-                        ? 'text-emerald-500'
-                        : st.avgScore >= 60
-                          ? 'text-amber-500'
-                          : 'text-red-500'
-                  }`}>
+                  <span
+                    className={`font-mono text-[11px] tabular-nums font-bold ${
+                      st.avgScore === null
+                        ? mutedText
+                        : st.avgScore >= 80
+                          ? 'text-emerald-500'
+                          : st.avgScore >= 60
+                            ? 'text-amber-500'
+                            : 'text-red-500'
+                    }`}
+                  >
                     {st.avgScore !== null ? `${st.avgScore}` : '—'}
                   </span>
                 </div>
@@ -458,7 +625,7 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
         <div className={`lg:col-span-5 rounded-xl border p-5 space-y-4 ${surfaceClass}`}>
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-semibold">Uji Materi Baru</h2>
+              <h2 className="text-sm font-semibold">Uji Materi Visual &amp; Silent Selling</h2>
               <p className={`text-xs ${mutedText}`}>
                 Kanal aktif: <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{activeChannelMeta.label}</strong>
               </p>
@@ -466,9 +633,7 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
             <span className={`text-[11px] ${mutedText}`}>{activeChannelMeta.shortLabel}</span>
           </div>
 
-          <p className={`text-xs leading-relaxed ${mutedText}`}>
-            {activeChannelMeta.description}
-          </p>
+          <p className={`text-xs leading-relaxed ${mutedText}`}>{activeChannelMeta.description}</p>
 
           {/* Asset Title */}
           <div className="space-y-1.5">
@@ -482,7 +647,7 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
             />
           </div>
 
-          {/* Website URL (prominent for website channel, optional for others) */}
+          {/* Website URL */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold">
@@ -508,11 +673,15 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold">
-                {channel === 'instagram-feed'
-                  ? 'Screenshot Feed / Postingan Instagram'
-                  : channel === 'website'
-                    ? 'Screenshot Halaman Website (Disarankan)'
-                    : 'Unggah Gambar / Visual Aset'}
+                {channel === 'packaging'
+                  ? 'Unggah Desain Kemasan / Mockup 3D / Set Kemasan'
+                  : channel === 'photo'
+                    ? 'Unggah Hasil Photo Studio / Foto Produk'
+                    : channel === 'poster'
+                      ? 'Unggah Poster Lineup / Slide Marketplace'
+                      : channel === 'instagram-feed'
+                        ? 'Screenshot Feed / Postingan Instagram'
+                        : 'Unggah Gambar / Visual Aset'}
               </label>
               {uploadedAsset && (
                 <button
@@ -576,7 +745,7 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
                 }`}
               >
                 <Upload size={20} className="text-red-500 mb-2" />
-                <span className="text-xs font-medium">Klik atau seret gambar / screenshot ke sini</span>
+                <span className="text-xs font-medium">Klik atau seret desain kemasan / poster / foto ke sini</span>
                 <span className={`mt-1 text-[11px] ${mutedText}`}>PNG, JPG, atau WEBP · Otomatis dioptimalkan</span>
               </div>
             )}
@@ -645,26 +814,31 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
           {/* Optional Copy / Caption Text */}
           <div className="space-y-1.5">
             <label className="text-xs font-semibold">
-              Teks / Caption / Headline Pembanding (Opsional)
+              Teks Desain / Daftar Harga Varian / Caption Pembanding (Opsional)
             </label>
             <textarea
               rows={3}
               value={copyText}
               onChange={e => setCopyText(e.target.value)}
-              placeholder="Tempel caption Instagram, headline poster, atau copy produk untuk memeriksa Tone of Voice dan kata terlarang..."
+              placeholder="Tempel copy kemasan, harga varian (mis. 250ml Rp25rb, 1L Rp60rb), atau caption agar dicek rasional harga & kata terlarang..."
               className={inputClass}
             />
           </div>
 
-          {/* Active Brand Brain Reference Strip */}
-          <div className={`rounded-lg border p-3 space-y-2 ${subtleSurface}`}>
+          {/* Active Brand Brain & VP Reference Strip */}
+          <div className={`rounded-lg border p-3 space-y-1.5 ${subtleSurface}`}>
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-semibold">Acuan Brand Brain Aktif</span>
+              <span className="font-semibold">Acuan Brand Brain &amp; Packaging VP</span>
               <span className={mutedText}>
                 {brandBrain.primaryColors.length} warna · {brandBrain.avoidWords.length} kata dilarang
               </span>
             </div>
-            <div className="flex items-center gap-1.5">
+            {brandBrain.packagingVP?.frontOfPack?.primaryHook && (
+              <p className={`text-[11px] truncate ${mutedText}`}>
+                Hook Acuan: <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{brandBrain.packagingVP.frontOfPack.primaryHook}</strong>
+              </p>
+            )}
+            <div className="flex items-center gap-1.5 pt-0.5">
               {brandBrain.primaryColors.map((hex, idx) => (
                 <span
                   key={`ref-col-${idx}`}
@@ -695,12 +869,12 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
             {isAnalyzing ? (
               <>
                 <Loader2 size={15} className="animate-spin" />
-                Menganalisa Kesesuaian Brand...
+                Menjalankan Dual Audit (Visual + Silent Selling)...
               </>
             ) : (
               <>
                 <ScanSearch size={15} />
-                Analisa Kesesuaian dengan AI
+                Jalankan Dual Brand Audit dengan AI
               </>
             )}
           </button>
@@ -722,7 +896,7 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
                     : mutedText
                 }`}
               >
-                Detail Hasil Audit
+                Detail Dual Audit
               </button>
               <button
                 type="button"
@@ -772,13 +946,9 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
           {/* Loading Skeleton */}
           {isAnalyzing && (
             <div className={`rounded-xl border p-6 space-y-4 animate-pulse ${surfaceClass}`}>
-              <div className="flex items-center gap-4">
-                <div className={`h-20 w-20 rounded-full ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
-                <div className="flex-1 space-y-2">
-                  <div className={`h-4 w-1/2 rounded ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
-                  <div className={`h-3 w-3/4 rounded ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
-                  <div className={`h-3 w-2/3 rounded ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className={`h-24 rounded-xl ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
+                <div className={`h-24 rounded-xl ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
               </div>
               <div className="grid grid-cols-2 gap-3 pt-2">
                 {[1, 2, 3, 4, 5, 6].map(n => (
@@ -794,56 +964,24 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-red-600/10 text-red-500">
                 <ScanSearch size={22} />
               </div>
-              <h3 className="text-base font-semibold">Belum Ada Hasil Audit Visual</h3>
+              <h3 className="text-base font-semibold">Belum Ada Hasil Dual Brand Audit</h3>
               <p className={`mx-auto max-w-md text-xs leading-relaxed ${mutedText}`}>
-                Pilih kanal publikasi di sebelah kiri (Logo, Foto, Poster, Feed Instagram, Halaman Website, atau Kemasan), lalu unggah gambar atau masukkan URL website untuk mulai memeriksa kesesuaiannya terhadap Brand Brain {brief.brandName}.
+                Unggah desain Kemasan, Poster Set Kemasan, Mockup 3D, hasil Photo Studio, atau Feed IG di panel kiri untuk mendapatkan 2 skor terpisah (Identitas Visual + Silent Selling), vonis 3 Alat Uji VP, serta paket revisi copy siap tempel.
               </p>
             </div>
           )}
 
           {/* Mode 1: Detailed Single Audit */}
           {!isAnalyzing && rightMode === 'detail' && selectedAudit && (() => {
+            const visualScore = selectedAudit.visualConsistencyScore ?? selectedAudit.overallScore;
+            const silentScore = selectedAudit.silentSellingScore ?? selectedAudit.overallScore;
             const verdict = getVerdictMeta(selectedAudit.verdict);
-            const circumference = 2 * Math.PI * 36;
-            const dashOffset = circumference - (selectedAudit.overallScore / 100) * circumference;
 
             return (
               <div className={`rounded-xl border p-5 sm:p-6 space-y-6 ${surfaceClass}`}>
-                {/* Top Summary + Radial Gauge */}
-                <div className="flex flex-col sm:flex-row gap-5 items-start">
-                  {/* Gauge */}
-                  <div className="relative flex h-24 w-24 items-center justify-center shrink-0">
-                    <svg className="h-24 w-24 -rotate-90" viewBox="0 0 88 88" aria-label={`Skor ${selectedAudit.overallScore} dari 100`}>
-                      <circle
-                        cx="44"
-                        cy="44"
-                        r="36"
-                        fill="none"
-                        stroke={isDark ? '#1e293b' : '#e2e8f0'}
-                        strokeWidth="7"
-                      />
-                      <circle
-                        cx="44"
-                        cy="44"
-                        r="36"
-                        fill="none"
-                        stroke={verdict.strokeColor}
-                        strokeWidth="7"
-                        strokeLinecap="round"
-                        strokeDasharray={circumference}
-                        strokeDashoffset={dashOffset}
-                      />
-                    </svg>
-                    <div className="absolute inset-0 flex flex-col items-center justify-center">
-                      <span className="font-mono text-2xl font-bold tabular-nums leading-none">
-                        {selectedAudit.overallScore}
-                      </span>
-                      <span className={`text-[10px] font-mono ${mutedText}`}>/ 100</span>
-                    </div>
-                  </div>
-
-                  {/* Meta & Summary */}
-                  <div className="flex-1 min-w-0 space-y-2">
+                {/* Asset Meta & Thumbnail */}
+                <div className="flex flex-col sm:flex-row gap-4 items-start justify-between">
+                  <div className="flex-1 min-w-0 space-y-1.5">
                     <div className={`flex flex-wrap items-center gap-2 text-xs ${mutedText}`}>
                       <span>{AUDIT_CHANNEL_MAP[selectedAudit.channel]?.label || selectedAudit.channel}</span>
                       <span aria-hidden="true">·</span>
@@ -858,13 +996,10 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
                         })}
                       </span>
                     </div>
-
                     <h3 className="text-lg font-bold leading-snug">{selectedAudit.assetTitle}</h3>
-
                     <p className={`text-xs sm:text-sm leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                       {selectedAudit.executiveSummary}
                     </p>
-
                     {isSafeHttpUrl(selectedAudit.websiteUrl) && (
                       <a
                         href={selectedAudit.websiteUrl}
@@ -878,7 +1013,6 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
                     )}
                   </div>
 
-                  {/* Audited Asset Thumbnail */}
                   {selectedAudit.assetPreviewUrl && (
                     <div className="h-24 w-24 overflow-hidden rounded-lg border border-slate-700/40 bg-black/20 shrink-0">
                       <img
@@ -890,6 +1024,36 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
                     </div>
                   )}
                 </div>
+
+                {/* DUAL SCORING GAUGES */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {renderScoreGauge(
+                    visualScore,
+                    'Skor 1 — Identitas Visual',
+                    'Palet HEX, tipografi, proporsi logo & mood foto'
+                  )}
+                  {renderScoreGauge(
+                    silentScore,
+                    'Skor 2 — VP & Silent Selling',
+                    'Hook 3 detik, pemisahan segmen, harga, trust & CTA'
+                  )}
+                </div>
+
+                {/* Segment Clash Warning Banner */}
+                {selectedAudit.segmentClashDetected && (
+                  <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs">
+                    <ShieldAlert size={16} className="text-amber-500 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <div className="font-semibold text-amber-500">
+                        Terdeteksi Tabrakan Segmen SKU pada Frame / Lineup (Set Kemasan)
+                      </div>
+                      <p className={`leading-relaxed ${isDark ? 'text-amber-200' : 'text-amber-900'}`}>
+                        {selectedAudit.segmentClashRecommendation ||
+                          'Pisahkan visual SKU Retail/Harian dari SKU B2B/Grosir ke dalam dua poster berbeda agar pesan tidak membingungkan pembeli.'}
+                      </p>
+                    </div>
+                  </div>
+                )}
 
                 {/* Avoid Words Warning */}
                 {selectedAudit.avoidWordsDetected.length > 0 && (
@@ -906,27 +1070,205 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
                   </div>
                 )}
 
-                {/* 6-Dimension Breakdown */}
+                {/* 5 SILENT SELLING DIMENSIONS */}
+                {selectedAudit.silentSellingDimensions && selectedAudit.silentSellingDimensions.length > 0 && (
+                  <div className={`space-y-3 border-t pt-5 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-semibold">
+                        Skor 2 — Audit 5 Parameter Value Proposition &amp; Silent Selling
+                      </h4>
+                      <span className="font-mono text-xs font-bold tabular-nums text-red-500">
+                        {silentScore}/100
+                      </span>
+                    </div>
+                    <div className="space-y-2.5">
+                      {selectedAudit.silentSellingDimensions.map(dim => {
+                        const tone = getScoreTone(dim.score);
+                        return (
+                          <div key={dim.key} className={`rounded-lg border p-3 space-y-1.5 ${subtleSurface}`}>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold">{dim.label}</span>
+                              <span className={`font-mono text-xs font-bold tabular-nums ${tone.textColor}`}>
+                                {dim.score}/100
+                              </span>
+                            </div>
+                            <div className={`h-1.5 w-full overflow-hidden rounded-full ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
+                              <div className={`h-full ${tone.barColor}`} style={{ width: `${dim.score}%` }} />
+                            </div>
+                            <p className={`text-[11px] leading-relaxed ${mutedText}`}>{dim.note}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* 6 VISUAL IDENTITY DIMENSIONS */}
                 <div className={`space-y-3 border-t pt-5 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
-                  <h4 className="text-xs font-semibold">Penilaian 6 Dimensi Konsistensi</h4>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    {selectedAudit.dimensions.map(dim => (
-                      <div key={dim.key} className={`rounded-lg border p-3 space-y-1.5 ${subtleSurface}`}>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold">{dim.label}</span>
-                          <span className="font-mono text-xs font-bold tabular-nums">{dim.score}/100</span>
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-semibold">
+                      Skor 1 — Audit 6 Dimensi Konsistensi Identitas Visual
+                    </h4>
+                    <span className="font-mono text-xs font-bold tabular-nums">{visualScore}/100</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {selectedAudit.dimensions.map(dim => {
+                      const tone = getScoreTone(dim.score);
+                      return (
+                        <div key={dim.key} className={`rounded-lg border p-3 space-y-1.5 ${subtleSurface}`}>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold">{dim.label}</span>
+                            <span className="font-mono text-xs font-bold tabular-nums">{dim.score}/100</span>
+                          </div>
+                          <div className={`h-1.5 w-full overflow-hidden rounded-full ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
+                            <div className={`h-full ${tone.barColor}`} style={{ width: `${dim.score}%` }} />
+                          </div>
+                          <p className={`text-[11px] leading-relaxed ${mutedText}`}>{dim.note}</p>
                         </div>
-                        <div className={`h-1.5 w-full overflow-hidden rounded-full ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
-                          <div
-                            className={`h-full ${getScoreBarClass(dim.score)}`}
-                            style={{ width: `${dim.score}%` }}
-                          />
-                        </div>
-                        <p className={`text-[11px] leading-relaxed ${mutedText}`}>{dim.note}</p>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
+
+                {/* PANEL VONIS 3 ALAT UJI VALUE PROPOSITION */}
+                {selectedAudit.vpTests && (
+                  <div className={`space-y-3 border-t pt-5 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+                    <div className="flex items-center gap-2">
+                      <ShieldCheck size={15} className="text-red-500" />
+                      <h4 className="text-xs font-semibold">
+                        Auto-Check: Vonis 3 Alat Uji Value Proposition
+                      </h4>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      {[
+                        {
+                          title: '1. Uji "Lalu Kenapa?" (So What?)',
+                          data: selectedAudit.vpTests.soWhat,
+                        },
+                        {
+                          title: '2. Uji "Bisa Dibantah?"',
+                          data: selectedAudit.vpTests.provable,
+                        },
+                        {
+                          title: '3. Uji "Bisa Ditiru Pesaing?"',
+                          data: selectedAudit.vpTests.competitorCopyable,
+                        },
+                      ].map((item, idx) => {
+                        const st = getVpTestStyle(item.data.verdict);
+                        return (
+                          <div
+                            key={`vp-test-${idx}`}
+                            className={`rounded-lg border p-3.5 space-y-2 ${st.borderColor} ${st.bgColor}`}
+                          >
+                            <div className="text-[11px] font-semibold leading-snug">{item.title}</div>
+                            <div className={`font-mono text-xs font-bold tracking-wide ${st.textColor}`}>
+                              {item.data.verdict}
+                            </div>
+                            <p className={`text-[11px] leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                              {item.data.reason}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* PAKET REVISI TEKS DESAIN (BEFORE -> AFTER TANPA HARUS FOTO ULANG) */}
+                {selectedAudit.copyRevisionKit && (
+                  <div className={`space-y-3.5 border-t pt-5 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs font-semibold">
+                          Paket Revisi Teks Desain (Before → After Tanpa Harus Foto Ulang)
+                        </h4>
+                        <p className={`text-[11px] ${mutedText}`}>
+                          Copy pengganti siap tempel ke kanvas kemasan/poster atau kirim sebagai catatan revisi ke Portal Review Klien.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyText(buildRevisionBlockText(selectedAudit), 'Paket copy revisi')}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] font-medium whitespace-nowrap shrink-0 ${
+                          isDark
+                            ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+                            : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <Copy size={12} />
+                        Salin Semua Copy
+                      </button>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {REVISION_SLOTS.map(slot => {
+                        const pair = selectedAudit.copyRevisionKit?.[slot.key];
+                        if (!pair) return null;
+                        return (
+                          <div key={slot.key} className={`rounded-lg border p-3 space-y-2 ${subtleSurface}`}>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold">{slot.label}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleCopyText(pair.after, slot.label)}
+                                className="inline-flex items-center gap-1 text-[11px] text-red-500 hover:underline whitespace-nowrap"
+                              >
+                                <Copy size={11} />
+                                Salin After
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                              <div className={`rounded-md p-2.5 ${isDark ? 'bg-slate-900/90' : 'bg-white border border-slate-200'}`}>
+                                <div className={`text-[10px] font-mono uppercase mb-1 ${mutedText}`}>Before (Saat Ini)</div>
+                                <p className={`leading-relaxed ${mutedText}`}>{pair.before}</p>
+                              </div>
+                              <div className={`rounded-md p-2.5 border ${isDark ? 'border-emerald-500/30 bg-emerald-950/20' : 'border-emerald-200 bg-emerald-50/60'}`}>
+                                <div className="text-[10px] font-mono uppercase text-emerald-500 mb-1">After (Siap Pakai)</div>
+                                <p className="leading-relaxed font-medium">{pair.after}</p>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Direct Bridge Actions */}
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleApplyRevisionToPackaging(selectedAudit)}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
+                          isDark
+                            ? 'border-slate-700 bg-slate-800 text-white hover:bg-slate-700'
+                            : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+                        }`}
+                      >
+                        <Package size={14} />
+                        Terapkan ke Studio Kemasan
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSendRevisionToClientReview(selectedAudit)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700 transition"
+                      >
+                        <Send size={13} />
+                        Kirim ke Portal Review Klien
+                      </button>
+
+                      {brief.auditRevisionNote && (
+                        <button
+                          type="button"
+                          onClick={() => onSwitchTab('client-review')}
+                          className={`inline-flex items-center gap-1 text-xs font-medium hover:underline ml-auto ${mutedText}`}
+                        >
+                          <span>Buka Portal Review</span>
+                          <ArrowRight size={13} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {/* Palette Comparison */}
                 {selectedAudit.detectedColors.length > 0 && (
@@ -986,20 +1328,20 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
                           <li key={`dev-${idx}`} className={`rounded-lg border p-2.5 space-y-1 ${subtleSurface}`}>
                             <div className="flex items-center justify-between gap-2">
                               <span className="font-semibold">{dev.area}</span>
-                              <span className={`text-[10px] font-mono uppercase font-semibold ${
-                                dev.severity === 'high'
-                                  ? 'text-red-500'
-                                  : dev.severity === 'medium'
-                                    ? 'text-amber-500'
-                                    : mutedText
-                              }`}>
+                              <span
+                                className={`text-[10px] font-mono uppercase font-semibold ${
+                                  dev.severity === 'high'
+                                    ? 'text-red-500'
+                                    : dev.severity === 'medium'
+                                      ? 'text-amber-500'
+                                      : mutedText
+                                }`}
+                              >
                                 Prioritas {dev.severity === 'high' ? 'Tinggi' : dev.severity === 'medium' ? 'Sedang' : 'Rendah'}
                               </span>
                             </div>
                             <p className="leading-relaxed">{dev.issue}</p>
-                            {dev.evidence && (
-                              <p className={`text-[11px] ${mutedText}`}>Bukti: {dev.evidence}</p>
-                            )}
+                            {dev.evidence && <p className={`text-[11px] ${mutedText}`}>Bukti: {dev.evidence}</p>}
                           </li>
                         ))}
                       </ul>
@@ -1012,7 +1354,7 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
                 {/* Actionable Revision Checklist */}
                 <div className={`space-y-3 border-t pt-5 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
                   <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-semibold">Checklist Rekomendasi Perbaikan</h4>
+                    <h4 className="text-xs font-semibold">Checklist Rekomendasi Perbaikan Desainer</h4>
                     <span className={`font-mono text-[11px] tabular-nums ${mutedText}`}>
                       {selectedAudit.actionItems.filter(a => a.done).length}/{selectedAudit.actionItems.length} selesai
                     </span>
@@ -1043,9 +1385,11 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
                             <span className={`text-xs font-semibold ${act.done ? 'line-through' : ''}`}>
                               {act.title}
                             </span>
-                            <span className={`text-[10px] font-mono uppercase shrink-0 ${
-                              act.priority === 'high' ? 'text-red-500' : act.priority === 'medium' ? 'text-amber-500' : mutedText
-                            }`}>
+                            <span
+                              className={`text-[10px] font-mono uppercase shrink-0 ${
+                                act.priority === 'high' ? 'text-red-500' : act.priority === 'medium' ? 'text-amber-500' : mutedText
+                              }`}
+                            >
                               {act.priority === 'high' ? 'Tinggi' : act.priority === 'medium' ? 'Sedang' : 'Rendah'}
                             </span>
                           </div>
@@ -1059,18 +1403,18 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
             );
           })()}
 
-          {/* Mode 2: Cross-Channel Scorecard Table */}
+          {/* Mode 2: Cross-Channel Dual Scorecard Table */}
           {!isAnalyzing && rightMode === 'scorecard' && audits.length > 0 && (
             <div className={`rounded-xl border p-5 space-y-4 ${surfaceClass}`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold">Matriks Konsistensi Lintas Kanal</h3>
+                  <h3 className="text-sm font-semibold">Matriks Dual Score Lintas Kanal</h3>
                   <p className={`text-xs ${mutedText}`}>
-                    Perbandingan skor rata-rata penerapan Brand Brain di seluruh kanal publikasi klien.
+                    Perbandingan rata-rata Skor Identitas Visual vs Skor Silent Selling di seluruh kanal publikasi.
                   </p>
                 </div>
                 <span className="font-mono text-sm font-bold tabular-nums text-red-500">
-                  Skor Gabungan: {overallCrossChannelScore}/100
+                  Gabungan: {overallCrossChannelScore}/100
                 </span>
               </div>
 
@@ -1079,8 +1423,9 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
                   <thead>
                     <tr className={`border-b ${isDark ? 'border-slate-800 text-slate-400' : 'border-slate-200 text-slate-500'}`}>
                       <th className="py-2.5 pr-3 font-medium">Kanal Publikasi</th>
-                      <th className="py-2.5 px-3 font-medium text-right">Jumlah Aset</th>
-                      <th className="py-2.5 px-3 font-medium text-right">Rata-rata</th>
+                      <th className="py-2.5 px-2 font-medium text-right">Aset</th>
+                      <th className="py-2.5 px-2 font-medium text-right">Skor Visual</th>
+                      <th className="py-2.5 px-2 font-medium text-right">Silent Selling</th>
                       <th className="py-2.5 pl-3 font-medium">Status</th>
                     </tr>
                   </thead>
@@ -1097,19 +1442,24 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
                       return (
                         <tr key={st.id}>
                           <td className="py-2.5 pr-3 font-medium">{st.label}</td>
-                          <td className="py-2.5 px-3 text-right font-mono tabular-nums">{st.count}</td>
-                          <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold">
-                            {st.avgScore !== null ? `${st.avgScore}/100` : '—'}
+                          <td className="py-2.5 px-2 text-right font-mono tabular-nums">{st.count}</td>
+                          <td className="py-2.5 px-2 text-right font-mono tabular-nums font-semibold">
+                            {st.avgVisual !== null ? `${st.avgVisual}` : '—'}
                           </td>
-                          <td className={`py-2.5 pl-3 ${
-                            st.avgScore === null
-                              ? mutedText
-                              : st.avgScore >= 80
-                                ? 'text-emerald-500'
-                                : st.avgScore >= 60
-                                  ? 'text-amber-500'
-                                  : 'text-red-500'
-                          }`}>
+                          <td className="py-2.5 px-2 text-right font-mono tabular-nums font-semibold">
+                            {st.avgSilent !== null ? `${st.avgSilent}` : '—'}
+                          </td>
+                          <td
+                            className={`py-2.5 pl-3 ${
+                              st.avgScore === null
+                                ? mutedText
+                                : st.avgScore >= 80
+                                  ? 'text-emerald-500'
+                                  : st.avgScore >= 60
+                                    ? 'text-amber-500'
+                                    : 'text-red-500'
+                            }`}
+                          >
                             {statusText}
                           </td>
                         </tr>
@@ -1173,6 +1523,8 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
                 {filteredAudits.map(item => {
                   const active = selectedAudit?.id === item.id && rightMode === 'detail';
                   const vMeta = getVerdictMeta(item.verdict);
+                  const vis = item.visualConsistencyScore ?? item.overallScore;
+                  const ss = item.silentSellingScore ?? item.overallScore;
                   return (
                     <button
                       key={item.id}
@@ -1211,8 +1563,9 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
                           <span className={vMeta.textColor}>{vMeta.label}</span>
                         </div>
                       </div>
-                      <div className="font-mono text-sm font-bold tabular-nums shrink-0">
-                        {item.overallScore}
+                      <div className="text-right font-mono text-[11px] tabular-nums shrink-0">
+                        <div>Vis <strong>{vis}</strong></div>
+                        <div className={mutedText}>VP <strong>{ss}</strong></div>
                       </div>
                     </button>
                   );
