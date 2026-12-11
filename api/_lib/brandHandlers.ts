@@ -48,9 +48,16 @@ function parseRequestBody(rawBody: unknown): Record<string, unknown> {
   return {};
 }
 
+function getSanitizedApiKey(): string {
+  const raw = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
+  const cleaned = raw.trim().replace(/^["']+|["']+$/g, '').trim();
+  if (!cleaned || cleaned === 'MY_GEMINI_API_KEY') return '';
+  return cleaned;
+}
+
 function getAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+  const apiKey = getSanitizedApiKey();
+  if (!apiKey) {
     throw new Error('GEMINI_API_KEY belum dikonfigurasi pada server.');
   }
   return new GoogleGenAI({
@@ -196,15 +203,54 @@ function formatFriendlyServerError(
     };
   }
 
-  if (
-    code === 401 ||
-    code === 403 ||
-    /api[_ ]?key|unauthorized|permission_denied|belum dikonfigurasi/i.test(combined)
-  ) {
+  if (/belum dikonfigurasi/i.test(combined)) {
     return {
       status: 500,
       message:
-        'Konfigurasi kunci layanan server (GEMINI_API_KEY) belum aktif. Tambahkan di Environment Variables server lalu deploy ulang.',
+        'Variabel GEMINI_API_KEY belum terdeteksi di server. Pastikan sudah diisi di Environment Variables lalu lakukan Redeploy.',
+    };
+  }
+
+  if (/reported as leaked|leaked/i.test(combined)) {
+    return {
+      status: 403,
+      message:
+        'GEMINI_API_KEY diblokir oleh Google karena pernah terdeteksi bocor. Buat kunci baru, ganti di Environment Variables Vercel, lalu Redeploy.',
+    };
+  }
+
+  if (/referer|referrer|requests from referer/i.test(combined)) {
+    return {
+      status: 403,
+      message:
+        'GEMINI_API_KEY memiliki batasan HTTP Referrer (khusus browser) sehingga ditolak oleh server. Hapus batasan referrer atau buat kunci baru tanpa batasan situs, lalu Redeploy.',
+    };
+  }
+
+  if (
+    code === 401 ||
+    /api[_ ]?key[_ ]?invalid|api key not valid|api key expired|unauthenticated/i.test(combined)
+  ) {
+    return {
+      status: 401,
+      message:
+        'GEMINI_API_KEY tidak valid atau sudah kedaluwarsa. Periksa ulang nilainya di Environment Variables Vercel (tanpa tanda kutip/spasi) atau buat kunci baru lalu Redeploy.',
+    };
+  }
+
+  if (code === 403 || /permission_denied|unauthorized/i.test(combined)) {
+    return {
+      status: 403,
+      message:
+        'Akses ditolak (403) oleh layanan Google untuk GEMINI_API_KEY yang terpasang. Pastikan kunci masih aktif, tidak dibatasi referrer/IP, dan Generative Language API aktif pada proyek Google Cloud Anda.',
+    };
+  }
+
+  if (code === 404 || /not_found|is not found for api version/i.test(combined)) {
+    return {
+      status: 502,
+      message:
+        'Model pemrosesan tidak tersedia untuk GEMINI_API_KEY yang digunakan pada server ini. Perbarui kunci layanan atau periksa izin akses model pada akun Google Anda.',
     };
   }
 
@@ -315,9 +361,7 @@ const CHANNEL_GUIDANCE: Record<string, string> = {
 
 // 0. Health check
 export async function handleHealth(_req: ApiRequest, res: ApiResponse): Promise<void> {
-  const configured = Boolean(
-    process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'
-  );
+  const configured = Boolean(getSanitizedApiKey());
   res.status(200).json({ ok: true, aiConfigured: configured });
 }
 
