@@ -14,6 +14,12 @@ import { generatePdfViaGas } from '../../services/gasService';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { OfficialDesignBriefSheet } from './OfficialDesignBriefSheet';
+import { createDefaultBrandBrain } from '../../utils/brandBrainDefaults';
+import {
+  appendBrandBrainPagesToDoc,
+  appendVisualAuditPagesToDoc,
+  exportBrandAuditPdf,
+} from '../../utils/brandAuditPdf';
 
 interface ExportPdfModalProps {
   isOpen: boolean;
@@ -35,13 +41,16 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = ({
 
   if (!isOpen) return null;
 
+  const audits = brief.brandAudits || [];
+  const resolvedBrandBrain = brief.brandBrain || createDefaultBrandBrain(brief);
+
   const handleExportClientPdf = async () => {
     setIsExportingClient(true);
     try {
-      const pdf = new jsPDF({ unit: 'pt', format: 'a4' });
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
       const pageW = pdf.internal.pageSize.getWidth();
       const pageH = pdf.internal.pageSize.getHeight();
-      const margin = 40;
+      const margin = 14;
 
       // 1. Cover Page
       pdf.setFillColor(13, 13, 13);
@@ -49,30 +58,30 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = ({
       
       pdf.setTextColor(227, 30, 43); // #e31e2b
       pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(12);
-      pdf.text('OBEECREATIVES • CREATIVE AGENCY OS', pageW / 2, pageH / 2 - 60, { align: 'center' });
+      pdf.setFontSize(11);
+      pdf.text('OBEECREATIVES | CREATIVE AGENCY OS', pageW / 2, pageH / 2 - 24, { align: 'center' });
 
       pdf.setTextColor(255, 255, 255);
-      pdf.setFontSize(26);
-      pdf.text('VISUAL IDENTITY & PACKAGING', pageW / 2, pageH / 2 - 30, { align: 'center' });
-      pdf.text('BRAND GUIDELINE', pageW / 2, pageH / 2 - 2, { align: 'center' });
+      pdf.setFontSize(22);
+      pdf.text('VISUAL IDENTITY & PACKAGING', pageW / 2, pageH / 2 - 12, { align: 'center' });
+      pdf.text('BRAND GUIDELINE & AUDIT', pageW / 2, pageH / 2 - 2, { align: 'center' });
 
       pdf.setFont('helvetica', 'normal');
-      pdf.setFontSize(16);
-      pdf.text(brief.brandName || 'Brand Visual Guideline', pageW / 2, pageH / 2 + 35, { align: 'center' });
+      pdf.setFontSize(14);
+      pdf.text(brief.brandName || 'Brand Visual Guideline', pageW / 2, pageH / 2 + 12, { align: 'center' });
 
-      pdf.setFontSize(10);
+      pdf.setFontSize(9.5);
       pdf.setTextColor(160, 160, 160);
       pdf.text(
-        `Disusun oleh obeecreatives • Klien: ${brief.clientName} • ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`,
+        `Disusun oleh obeecreatives | Klien: ${brief.clientName} | ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`,
         pageW / 2,
-        pageH / 2 + 62,
+        pageH / 2 + 22,
         { align: 'center' }
       );
 
       pdf.setFontSize(8);
       pdf.setTextColor(120, 120, 120);
-      pdf.text('obeecreatives — All Rights Reserved • Developed by Lalu Mahendra', pageW / 2, pageH - 30, { align: 'center' });
+      pdf.text('obeecreatives - All Rights Reserved | Developed by Lalu Mahendra', pageW / 2, pageH - 12, { align: 'center' });
 
       // Helper function to capture any element and add as page
       const addElementPage = async (elementId: string, title: string) => {
@@ -82,33 +91,39 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = ({
         pdf.addPage();
 
         pdf.setFont('helvetica', 'bold');
-        pdf.setFontSize(14);
+        pdf.setFontSize(13);
         pdf.setTextColor(20, 20, 20);
-        pdf.text(title, margin, margin);
+        pdf.text(title, margin, margin + 2);
 
         pdf.setDrawColor(227, 30, 43);
-        pdf.setLineWidth(2);
-        pdf.line(margin, margin + 6, margin + 35, margin + 6);
+        pdf.setLineWidth(0.7);
+        pdf.line(margin, margin + 4.5, margin + 20, margin + 4.5);
 
         const maxW = pageW - margin * 2;
-        const maxH = pageH - margin * 2 - 30;
+        const maxH = pageH - margin * 2 - 16;
         const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
         const w = canvas.width * ratio;
         const h = canvas.height * ratio;
         const x = (pageW - w) / 2;
 
-        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', x, margin + 24, w, h);
+        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', x, margin + 10, w, h);
 
-        pdf.setFontSize(8);
+        pdf.setFontSize(7.5);
         pdf.setTextColor(140, 140, 140);
-        pdf.text('obeecreatives — All Rights Reserved', margin, pageH - 20);
-        pdf.text(brief.briefNumber, pageW - margin, pageH - 20, { align: 'right' });
+        pdf.text('obeecreatives - All Rights Reserved', margin, pageH - 8);
+        pdf.text(brief.briefNumber, pageW - margin, pageH - 8, { align: 'right' });
       };
 
       // 2. Add Brief Card if present
       await addElementPage('briefPrintableCard', '01. Brief Visual Identity & Personality');
       // 3. Add Moodboard Card if present
       await addElementPage('moodboardPrintableCard', '02. Moodboard & Palet Warna');
+      // 4. Always include Brand Brain & VP Kemasan
+      appendBrandBrainPagesToDoc(pdf, brief, resolvedBrandBrain, true);
+      // 5. Include full visual AI Brand Audit pages if any audits exist
+      if (audits.length > 0) {
+        appendVisualAuditPagesToDoc(pdf, brief, resolvedBrandBrain, audits, null, true);
+      }
 
       const fileName = `obeecreatives-Guideline-${(brief.brandName || 'Brand').replace(/\s+/g, '-')}.pdf`;
       pdf.save(fileName);
@@ -168,10 +183,10 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-xl flex flex-col rounded-3xl border border-slate-700 bg-slate-900 shadow-2xl text-slate-200 overflow-hidden">
+      <div className="w-full max-w-xl max-h-[90vh] flex flex-col rounded-3xl border border-slate-700 bg-slate-900 shadow-2xl text-slate-200 overflow-hidden">
         
         {/* Modal Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4 bg-slate-950">
+        <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4 bg-slate-950 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-red-600/20 text-red-500 border border-red-500/30">
               <FileText size={16} />
@@ -195,7 +210,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = ({
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 space-y-4">
+        <div className="p-6 space-y-4 overflow-y-auto">
           
             {/* Option 1: Official 2-Page Design Brief Sheet (Matching Reference PDF) */}
             <div className="rounded-2xl border border-blue-500/50 bg-blue-950/30 p-4 space-y-2">
@@ -220,19 +235,48 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = ({
               </button>
             </div>
 
-            {/* Option 2: Browser PDF Engine */}
+            {/* Option 2: Visual AI Brand Audit Report PDF */}
+            <div className="rounded-2xl border border-emerald-500/40 bg-emerald-950/20 p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
+                  <Sparkles size={14} className="text-emerald-400" />
+                  <span>Laporan Visual AI Brand Audit &amp; Silent Selling (.PDF)</span>
+                </h4>
+                <span className="rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 text-[9px] font-bold">
+                  {audits.length} Aset Diaudit
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-300 leading-relaxed">
+                Menyertakan preview desain, 2 grafik skor (Identitas Visual + Silent Selling), peringatan tabrakan segmen, bar skor 5+6 dimensi, kartu 3 Alat Uji VP, dan tabel revisi Before → After.
+              </p>
+              <button
+                type="button"
+                disabled={audits.length === 0}
+                onClick={() => exportBrandAuditPdf(brief, resolvedBrandBrain, audits, null)}
+                className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white shadow transition disabled:opacity-40"
+              >
+                <Download size={14} />
+                <span>
+                  {audits.length > 0
+                    ? `Unduh Laporan Visual Audit (${audits.length} Aset .PDF)`
+                    : 'Jalankan AI Brand Audit Dulu untuk Mengunduh'}
+                </span>
+              </button>
+            </div>
+
+            {/* Option 3: Browser PDF Engine */}
             <div className="rounded-2xl border border-slate-700/80 bg-slate-800/60 p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
                   <Download size={14} className="text-red-400" />
-                  <span>Export PDF Instan Brand Guideline (Cover + Palette)</span>
+                  <span>Export PDF Lengkap (Cover + Brand Brain + Audit Visual)</span>
                 </h4>
                 <span className="rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 text-[9px] font-bold">
                   0.01s Cepat
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
-                Menggabungkan Halaman Cover Brand, Brief Personality, dan Moodboard Swatches langsung menjadi file PDF resolusi tinggi siap kirim ke klien.
+                Menggabungkan Cover Brand, Brand Brain &amp; VP Kemasan, serta seluruh halaman Laporan Visual AI Brand Audit menjadi satu dokumen PDF siap kirim ke klien.
               </p>
               <button
                 onClick={handleExportClientPdf}
@@ -247,7 +291,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = ({
                 ) : (
                   <>
                     <Download size={14} />
-                    <span>Unduh Dokumen PDF Instan</span>
+                    <span>Unduh Dokumen PDF Lengkap</span>
                   </>
                 )}
               </button>

@@ -1249,6 +1249,22 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
 
                       <button
                         type="button"
+                        onClick={() => {
+                          exportBrandAuditPdf(brief, brandBrain, audits, selectedAudit);
+                          onNotify('Laporan PDF AI Brand Audit diunduh.');
+                        }}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
+                          isDark
+                            ? 'border-slate-700 bg-slate-800 text-white hover:bg-slate-700'
+                            : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+                        }`}
+                      >
+                        <Download size={14} />
+                        Unduh Laporan PDF
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => handleSendRevisionToClientReview(selectedAudit)}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700 transition"
                       >

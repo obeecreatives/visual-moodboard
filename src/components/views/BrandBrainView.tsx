@@ -20,6 +20,7 @@ import {
   mapPaletteToPackagingTheme,
 } from '../../utils/packagingDefaults';
 import { extractBrandBrainViaAi } from '../../services/brandAiService';
+import { exportBrandBrainPdf } from '../../utils/brandAuditPdf';
 import { normalizeHex } from '../../utils/colorSpecs';
 import {
   AlertTriangle,
@@ -677,6 +678,22 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
 
             <button
               type="button"
+              onClick={() => {
+                exportBrandBrainPdf(brief, brain, brief.brandAudits || []);
+                onNotify('Laporan PDF Brand Brain & VP Kemasan diunduh.');
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+                isDark
+                  ? 'border-slate-700 bg-slate-800 text-slate-100 hover:bg-slate-700'
+                  : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+              }`}
+            >
+              <Download size={14} />
+              Unduh PDF
+            </button>
+
+            <button
+              type="button"
               onClick={() => onSwitchTab('brand-audit')}
               className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 transition whitespace-nowrap shrink-0"
             >
@@ -1098,7 +1115,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
                   <ul className={`divide-y rounded-lg border ${isDark ? 'divide-slate-800 border-slate-800 bg-slate-900/60' : 'divide-slate-200 border-slate-200 bg-white'}`}>
                     {packagingVP.backOfPack.measuredUsageSteps.map((step, idx) => (
                       <li key={`usage-${idx}`} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
-                        <span>{idx + 1}. {step}</span>
+                        <span>{idx + 1}. {step.replace(/^\d+[\.\)]\s*/, '')}</span>
                         <button
                           type="button"
                           onClick={() => removeVpListItem('measuredUsageSteps', idx)}
@@ -1756,14 +1773,32 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onSwitchTab('brand-audit')}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-red-700 transition"
-          >
-            <span>Uji Aset di AI Brand Audit</span>
-            <ArrowRight size={14} />
-          </button>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => {
+                exportBrandBrainPdf(brief, brain, brief.brandAudits || []);
+                onNotify('Laporan PDF Brand Brain & VP Kemasan diunduh.');
+              }}
+              className={`flex w-full items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-xs font-semibold transition ${
+                isDark
+                  ? 'border-slate-700 bg-slate-800 text-slate-100 hover:bg-slate-700'
+                  : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+              }`}
+            >
+              <Download size={14} />
+              <span>Unduh Laporan Brand Brain (.PDF)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSwitchTab('brand-audit')}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-red-700 transition"
+            >
+              <span>Uji Aset di AI Brand Audit</span>
+              <ArrowRight size={14} />
+            </button>
+          </div>
         </aside>
       </div>
     </div>
