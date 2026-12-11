@@ -541,11 +541,11 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
               <span aria-hidden="true">·</span>
               <span>{brief.clientName}</span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums">{audits.length} aset diaudit</span>
+              <span className="tabular-nums font-medium">{audits.length} aset diaudit</span>
               {overallCrossChannelScore !== null && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums font-semibold text-red-500">
+                  <span className="tabular-nums font-semibold text-red-500">
                     Skor gabungan {overallCrossChannelScore}/100
                   </span>
                 </>
