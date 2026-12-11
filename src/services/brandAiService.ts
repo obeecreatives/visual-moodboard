@@ -69,11 +69,126 @@ export interface AnnotateBrandAssetResponse {
   error?: string;
 }
 
+// Keep image payloads comfortably below Vercel's 4.5 MB serverless body limit while keeping crisp detail
+const MAX_OPTIMIZED_IMAGE_B64_CHARS = 1_800_000;
+
+async function optimizeImageBase64ForUpload(
+  base64?: string,
+  mimeType?: string,
+  maxEdge = 1600
+): Promise<{ base64?: string; mimeType?: string }> {
+  if (!base64 || !mimeType) return { base64, mimeType };
+  const cleanMime = mimeType.trim().toLowerCase();
+  if (!cleanMime.startsWith('image/')) {
+    return { base64, mimeType: cleanMime };
+  }
+
+  const cleanB64 = base64.replace(/^data:[^;]+;base64,/, '').trim();
+  if (cleanB64.length <= MAX_OPTIMIZED_IMAGE_B64_CHARS || typeof document === 'undefined') {
+    return { base64: cleanB64, mimeType: cleanMime };
+  }
+
+  try {
+    const dataUrl = `data:${cleanMime};base64,${cleanB64}`;
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Image decode failed'));
+      el.src = dataUrl;
+    });
+
+    const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    const width = Math.max(1, Math.round((img.naturalWidth || maxEdge) * scale));
+    const height = Math.max(1, Math.round((img.naturalHeight || maxEdge) * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return { base64: cleanB64, mimeType: cleanMime };
+
+    // Fill light neutral background before JPEG export in case source PNG has transparency
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+
+    let encoded = canvas.toDataURL('image/jpeg', 0.84);
+    let stripped = encoded.replace(/^data:image\/jpeg;base64,/, '');
+    if (stripped.length > MAX_OPTIMIZED_IMAGE_B64_CHARS) {
+      encoded = canvas.toDataURL('image/jpeg', 0.72);
+      stripped = encoded.replace(/^data:image\/jpeg;base64,/, '');
+    }
+
+    return { base64: stripped, mimeType: 'image/jpeg' };
+  } catch {
+    return { base64: cleanB64, mimeType: cleanMime };
+  }
+}
+
+async function parseApiJsonResponse<T extends { ok?: boolean; error?: string }>(
+  res: Response,
+  fallbackMessage: string
+): Promise<T> {
+  const rawText = await res.text();
+  const trimmed = rawText.trim();
+
+  if (!trimmed) {
+    if (res.status === 413) {
+      throw new Error(
+        'Ukuran file terlalu besar untuk dikirim ke server. Gunakan gambar atau PDF di bawah 3 MB lalu coba lagi.'
+      );
+    }
+    if (res.status === 504) {
+      throw new Error(
+        'Waktu tunggu server habis saat memproses materi. Perkecil ukuran file atau coba ulang beberapa saat lagi.'
+      );
+    }
+    if (res.status === 404 || res.status === 405) {
+      throw new Error(
+        'Layanan server API belum aktif pada deployment ini. Pastikan perubahan terbaru sudah di-deploy ulang.'
+      );
+    }
+    throw new Error(`${fallbackMessage} (Server mengembalikan respons kosong — HTTP ${res.status}).`);
+  }
+
+  try {
+    const parsed = JSON.parse(trimmed) as T;
+    if (!res.ok || parsed.ok === false) {
+      throw new Error(parsed.error || fallbackMessage);
+    }
+    return parsed;
+  } catch (err: unknown) {
+    // Re-throw structured errors raised right above
+    if (err instanceof Error && !(err instanceof SyntaxError)) {
+      throw err;
+    }
+
+    if (res.status === 413 || /payload_too_large|entity too large|request entity/i.test(trimmed)) {
+      throw new Error(
+        'Ukuran file terlalu besar untuk dikirim ke server. Gunakan gambar atau PDF di bawah 3 MB lalu coba lagi.'
+      );
+    }
+    if (res.status === 504 || /invocation_timeout|gateway timeout|timed out/i.test(trimmed)) {
+      throw new Error(
+        'Waktu tunggu server habis saat memproses materi. Perkecil ukuran file atau coba ulang beberapa saat lagi.'
+      );
+    }
+    if (/^<!doctype|^<html/i.test(trimmed)) {
+      throw new Error(
+        'Permintaan ke server API dialihkan ke halaman web. Pastikan routing API pada Vercel sudah ter-deploy ulang.'
+      );
+    }
+    throw new Error(`${fallbackMessage} (Respons server tidak valid — HTTP ${res.status}).`);
+  }
+}
+
 export async function checkAiServerHealth(): Promise<{ ok: boolean; aiConfigured: boolean }> {
   try {
     const res = await fetch('/api/health');
     if (!res.ok) return { ok: false, aiConfigured: false };
-    return (await res.json()) as { ok: boolean; aiConfigured: boolean };
+    const text = await res.text();
+    if (!text.trim()) return { ok: false, aiConfigured: false };
+    return JSON.parse(text) as { ok: boolean; aiConfigured: boolean };
   } catch {
     return { ok: false, aiConfigured: false };
   }
@@ -82,21 +197,36 @@ export async function checkAiServerHealth(): Promise<{ ok: boolean; aiConfigured
 export async function extractBrandBrainViaAi(
   payload: ExtractBrandBrainRequest
 ): Promise<ExtractBrandBrainResponse> {
+  const optimizedFile = await optimizeImageBase64ForUpload(
+    payload.fileBase64,
+    payload.fileMimeType,
+    1600
+  );
+
   const res = await fetch('/api/brand-brain/extract', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({
+      ...payload,
+      fileBase64: optimizedFile.base64,
+      fileMimeType: optimizedFile.mimeType,
+    }),
   });
-  const data = (await res.json()) as ExtractBrandBrainResponse;
-  if (!res.ok || !data.ok) {
-    throw new Error(data.error || 'Gagal mengekstrak Brand Brain secara otomatis.');
-  }
-  return data;
+
+  return parseApiJsonResponse<ExtractBrandBrainResponse>(
+    res,
+    'Gagal mengekstrak Brand Brain secara otomatis.'
+  );
 }
 
 export async function analyzeBrandAssetViaAi(
   payload: AnalyzeBrandAssetRequest
 ): Promise<AnalyzeBrandAssetResponse> {
+  const [optimizedAsset, optimizedLogo] = await Promise.all([
+    optimizeImageBase64ForUpload(payload.imageBase64, payload.imageMimeType, 1600),
+    optimizeImageBase64ForUpload(payload.brandLogoBase64, payload.brandLogoMimeType, 800),
+  ]);
+
   const res = await fetch('/api/brand-audit/analyze', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -108,32 +238,42 @@ export async function analyzeBrandAssetViaAi(
       brandBrain: payload.brandBrain,
       channel: payload.channel,
       assetTitle: payload.assetTitle,
-      imageBase64: payload.imageBase64,
-      imageMimeType: payload.imageMimeType,
-      brandLogoBase64: payload.brandLogoBase64,
-      brandLogoMimeType: payload.brandLogoMimeType,
+      imageBase64: optimizedAsset.base64,
+      imageMimeType: optimizedAsset.mimeType,
+      brandLogoBase64: optimizedLogo.base64,
+      brandLogoMimeType: optimizedLogo.mimeType,
       websiteUrl: payload.websiteUrl,
       copyText: payload.copyText,
     }),
   });
-  const data = (await res.json()) as AnalyzeBrandAssetResponse;
-  if (!res.ok || !data.ok) {
-    throw new Error(data.error || 'Gagal menjalankan analisa visual brand.');
-  }
-  return data;
+
+  return parseApiJsonResponse<AnalyzeBrandAssetResponse>(
+    res,
+    'Gagal menjalankan analisa visual brand.'
+  );
 }
 
 export async function annotateBrandAssetViaAi(
   payload: AnnotateBrandAssetRequest
 ): Promise<AnnotateBrandAssetResponse> {
+  const optimizedAsset = await optimizeImageBase64ForUpload(
+    payload.imageBase64,
+    payload.imageMimeType,
+    1600
+  );
+
   const res = await fetch('/api/brand-audit/annotate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({
+      ...payload,
+      imageBase64: optimizedAsset.base64 || payload.imageBase64,
+      imageMimeType: optimizedAsset.mimeType || payload.imageMimeType,
+    }),
   });
-  const data = (await res.json()) as AnnotateBrandAssetResponse;
-  if (!res.ok || !data.ok) {
-    throw new Error(data.error || 'Gagal memetakan anotasi visual redline.');
-  }
-  return data;
+
+  return parseApiJsonResponse<AnnotateBrandAssetResponse>(
+    res,
+    'Gagal memetakan anotasi visual redline.'
+  );
 }
