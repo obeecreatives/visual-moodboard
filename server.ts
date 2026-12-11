@@ -583,7 +583,16 @@ async function startServer() {
           '   - trustSignals (Trust Signals resmi — JANGAN mengarang nomor BPOM/Halal/harga; tulis "[Wajib Verifikasi Klien]" jika tidak ada di data)',
           '   - footerCta (Footer CTA jalur beli jelas untuk mobile)',
           '',
-          'E. KETENTUAN TAMBAHAN:',
+          'E. PETA ANOTASI VISUAL REDLINE (visualAnnotations — WAJIB jika ada lampiran gambar materi):',
+          '   Petakan 3–5 kotak area yang PERLU DIPERBAIKI (kind: "fix") dan 1–2 kotak area yang SUDAH BAGUS & WAJIB DIPERTAHANKAN (kind: "keep") tepat di posisi elemen tersebut pada gambar materi.',
+          '   Setiap item wajib menyertakan:',
+          '   - kind: "fix" atau "keep"',
+          '   - priority: "high" | "medium" | "low"',
+          '   - areaLabel: judul singkat 2–5 kata (mis. "Headline Terlalu Puitis", "Jerigen 30L Tabrakan Segmen", "Ikon Legalitas Abstrak", "Pencahayaan & Botol Kaca")',
+          '   - instruction: instruksi revisi/pertahankan konkret 1 kalimat',
+          '   - box: array 4 angka [ymin, xmin, ymax, xmax] skala 0 sampai 1000 (0 = tepi atas/kiri gambar, 1000 = tepi bawah/kanan gambar) yang membungkus tepat objek/teks terkait pada gambar materi.',
+          '',
+          'F. KETENTUAN TAMBAHAN:',
           '   - Bahasa Indonesia profesional, tajam, berbasis bukti konkret.',
           '   - detectedColors: 3–5 HEX 6-digit dominan yang terlihat di gambar.',
           '   - avoidWordsDetected: daftar kata dari Avoid Words yang muncul di aset/teks/web.',
@@ -718,6 +727,23 @@ async function startServer() {
                   required: ['title', 'detail', 'priority'],
                 },
               },
+              visualAnnotations: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    kind: { type: Type.STRING, enum: ['fix', 'keep'] },
+                    priority: { type: Type.STRING, enum: ['high', 'medium', 'low'] },
+                    areaLabel: { type: Type.STRING },
+                    instruction: { type: Type.STRING },
+                    box: {
+                      type: Type.ARRAY,
+                      items: { type: Type.NUMBER },
+                    },
+                  },
+                  required: ['kind', 'priority', 'areaLabel', 'instruction', 'box'],
+                },
+              },
             },
             required: [
               'visualConsistencyScore',
@@ -798,6 +824,39 @@ async function startServer() {
         .map(c => (c.startsWith('#') ? c.toUpperCase() : `#${c.toUpperCase()}`))
         .slice(0, 6);
 
+      const sanitizeAnnotations = (raw: unknown) => {
+        if (!Array.isArray(raw)) return [];
+        const items = raw
+          .map((item: Record<string, unknown>, idx: number) => {
+            const rawBox = Array.isArray(item.box) ? item.box.map(Number) : [];
+            if (rawBox.length < 4 || rawBox.some(v => !Number.isFinite(v))) return null;
+            const clampCoord = (n: number) => Math.max(0, Math.min(1000, Math.round(n)));
+            let [ymin, xmin, ymax, xmax] = rawBox.slice(0, 4).map(clampCoord);
+            if (ymax < ymin) [ymin, ymax] = [ymax, ymin];
+            if (xmax < xmin) [xmin, xmax] = [xmax, xmin];
+            // Ensure minimum visible box size
+            if (ymax - ymin < 35) ymax = Math.min(1000, ymin + 45);
+            if (xmax - xmin < 35) xmax = Math.min(1000, xmin + 45);
+            return {
+              id: `ann_${Date.now()}_${idx}`,
+              pinNumber: idx + 1,
+              kind: item.kind === 'keep' ? 'keep' : 'fix',
+              priority: item.priority === 'high' || item.priority === 'low' ? item.priority : 'medium',
+              areaLabel: String(item.areaLabel || 'Area Revisi').slice(0, 60),
+              instruction: String(item.instruction || ''),
+              box: [ymin, xmin, ymax, xmax] as [number, number, number, number],
+            };
+          })
+          .filter(Boolean);
+        // Sort fixes first, then keeps, and assign sequential pin numbers
+        items.sort((a, b) => (a!.kind === b!.kind ? 0 : a!.kind === 'fix' ? -1 : 1));
+        return items.slice(0, 8).map((it, idx) => ({ ...it!, pinNumber: idx + 1 }));
+      };
+
+      const normalizedAnnotations = assetAttachment
+        ? sanitizeAnnotations(parsed.visualAnnotations)
+        : [];
+
       res.json({
         ok: true,
         audit: {
@@ -812,6 +871,7 @@ async function startServer() {
           segmentClashRecommendation: String(parsed.segmentClashRecommendation || ''),
           vpTests: parsed.vpTests || undefined,
           copyRevisionKit: parsed.copyRevisionKit || undefined,
+          visualAnnotations: normalizedAnnotations,
           detectedColors: normalizedColors,
           strengths: Array.isArray(parsed.strengths) ? parsed.strengths.map(String) : [],
           deviations: Array.isArray(parsed.deviations) ? parsed.deviations : [],
@@ -822,6 +882,139 @@ async function startServer() {
       });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Gagal menjalankan analisa visual brand.';
+      res.status(400).json({ ok: false, error: message });
+    }
+  });
+
+  // ============================================================================
+  // 3. AI BRAND AUDIT — VISUAL REDLINE ANNOTATIONS (ON-DEMAND FOR EXISTING AUDITS)
+  // ============================================================================
+  app.post('/api/brand-audit/annotate', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const brandName = String(body.brandName || '').trim().slice(0, 120);
+      const assetTitle = String(body.assetTitle || 'Aset Visual').trim().slice(0, 140);
+      const imageAttachment = validateBase64Attachment(
+        body.imageBase64,
+        body.imageMimeType,
+        'materi redline'
+      );
+      if (!imageAttachment || !imageAttachment.mimeType.startsWith('image/')) {
+        res.status(400).json({ ok: false, error: 'Gambar aset diperlukan untuk memetakan anotasi redline.' });
+        return;
+      }
+
+      const executiveSummary = String(body.executiveSummary || '').trim().slice(0, 2000);
+      const segmentClashRecommendation = String(body.segmentClashRecommendation || '').trim().slice(0, 1000);
+      const strengths = Array.isArray(body.strengths)
+        ? body.strengths.map(String).slice(0, 6)
+        : [];
+      const actionItems = Array.isArray(body.actionItems)
+        ? body.actionItems
+            .slice(0, 6)
+            .map((a: Record<string, unknown>) => `- ${String(a.title || '')}: ${String(a.detail || '')}`)
+        : [];
+      const kit =
+        body.copyRevisionKit && typeof body.copyRevisionKit === 'object'
+          ? (body.copyRevisionKit as Record<string, { before?: string; after?: string }>)
+          : null;
+
+      const kitSummary = kit
+        ? Object.entries(kit)
+            .map(([k, v]) => `- ${k}: BEFORE "${v?.before || '-'}" -> AFTER "${v?.after || '-'}"`)
+            .join('\n')
+        : '';
+
+      const ai = getAiClient();
+      const response = await ai.models.generateContent({
+        model: MODEL_ID,
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                inlineData: {
+                  data: imageAttachment.data,
+                  mimeType: imageAttachment.mimeType,
+                },
+              },
+              {
+                text: [
+                  `Kamu adalah Art Director & Packaging Auditor yang membuat PETA ANOTASI REDLINE di atas gambar desain "${assetTitle}" milik brand "${brandName}".`,
+                  executiveSummary ? `Ringkasan Audit: ${executiveSummary}` : '',
+                  segmentClashRecommendation ? `Tabrakan Segmen SKU: ${segmentClashRecommendation}` : '',
+                  kitSummary ? `Paket Revisi Copy:\n${kitSummary}` : '',
+                  actionItems.length > 0 ? `Checklist Perbaikan:\n${actionItems.join('\n')}` : '',
+                  strengths.length > 0 ? `Kekuatan Visual untuk Dipertahankan:\n- ${strengths.join('\n- ')}` : '',
+                  '',
+                  'TUGAS:',
+                  '- Petakan 4–5 kotak area yang PERLU DIPERBAIKI (kind: "fix") tepat pada posisi elemen bermasalah di gambar (misalnya area headline atas, produk/jerigen yang tabrakan segmen, area ikon legalitas bawah, area footer/CTA, atau area harga yang kosong).',
+                  '- Petakan 1–2 kotak area yang SUDAH BAGUS & WAJIB DIPERTAHANKAN (kind: "keep"), misalnya produk utama / pencahayaan / logo yang sudah sangat sesuai.',
+                  '- Koordinat box wajib [ymin, xmin, ymax, xmax] dalam skala 0 sampai 1000 (0 = tepi atas/kiri, 1000 = tepi bawah/kanan).',
+                  '- Buat areaLabel singkat (2–5 kata) dan instruction konkret 1 kalimat dalam Bahasa Indonesia (sebutkan langsung penggantinya bila ada).',
+                ]
+                  .filter(Boolean)
+                  .join('\n'),
+              },
+            ],
+          },
+        ],
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              annotations: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    kind: { type: Type.STRING, enum: ['fix', 'keep'] },
+                    priority: { type: Type.STRING, enum: ['high', 'medium', 'low'] },
+                    areaLabel: { type: Type.STRING },
+                    instruction: { type: Type.STRING },
+                    box: { type: Type.ARRAY, items: { type: Type.NUMBER } },
+                  },
+                  required: ['kind', 'priority', 'areaLabel', 'instruction', 'box'],
+                },
+              },
+            },
+            required: ['annotations'],
+          },
+        },
+      });
+
+      const rawJson = (response.text || '').trim();
+      const parsed = JSON.parse(rawJson || '{}') as { annotations?: unknown };
+      const rawArr = Array.isArray(parsed.annotations) ? parsed.annotations : [];
+      const sanitized = rawArr
+        .map((item: Record<string, unknown>, idx: number) => {
+          const rawBox = Array.isArray(item.box) ? item.box.map(Number) : [];
+          if (rawBox.length < 4 || rawBox.some(v => !Number.isFinite(v))) return null;
+          const clampCoord = (n: number) => Math.max(0, Math.min(1000, Math.round(n)));
+          let [ymin, xmin, ymax, xmax] = rawBox.slice(0, 4).map(clampCoord);
+          if (ymax < ymin) [ymin, ymax] = [ymax, ymin];
+          if (xmax < xmin) [xmin, xmax] = [xmax, xmin];
+          if (ymax - ymin < 35) ymax = Math.min(1000, ymin + 45);
+          if (xmax - xmin < 35) xmax = Math.min(1000, xmin + 45);
+          return {
+            id: `ann_${Date.now()}_${idx}`,
+            pinNumber: idx + 1,
+            kind: item.kind === 'keep' ? 'keep' : 'fix',
+            priority: item.priority === 'high' || item.priority === 'low' ? item.priority : 'medium',
+            areaLabel: String(item.areaLabel || 'Area Revisi').slice(0, 60),
+            instruction: String(item.instruction || ''),
+            box: [ymin, xmin, ymax, xmax] as [number, number, number, number],
+          };
+        })
+        .filter(Boolean);
+
+      sanitized.sort((a, b) => (a!.kind === b!.kind ? 0 : a!.kind === 'fix' ? -1 : 1));
+      const finalAnnotations = sanitized.slice(0, 8).map((it, idx) => ({ ...it!, pinNumber: idx + 1 }));
+
+      res.json({ ok: true, annotations: finalAnnotations });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Gagal memetakan anotasi visual redline.';
       res.status(400).json({ ok: false, error: message });
     }
   });

@@ -98,16 +98,16 @@ function drawRingGauge(
   const clamped = Math.max(0, Math.min(100, Math.round(score)));
   const segments = 56;
 
-  // Full background track ring
+  // Background track ring
   doc.setDrawColor(...COLOR_TRACK);
-  doc.setLineWidth(2.1);
+  doc.setLineWidth(2.3);
   doc.circle(cx, cy, radius, 'S');
 
-  // Colored progress arc starting from 12 o'clock (-90 deg) clockwise
+  // Colored progress arc starting from 12 o'clock clockwise
   if (clamped > 0) {
     const activeSegments = Math.max(1, Math.round((clamped / 100) * segments));
     doc.setDrawColor(...color);
-    doc.setLineWidth(2.2);
+    doc.setLineWidth(2.4);
     for (let i = 0; i < activeSegments; i++) {
       const a1 = -Math.PI / 2 + (i / segments) * Math.PI * 2;
       const a2 = -Math.PI / 2 + ((i + 1) / segments) * Math.PI * 2;
@@ -120,16 +120,16 @@ function drawRingGauge(
     }
   }
 
-  // Center numeric score
+  // Center numeric score (larger, easier to read)
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(12);
+  doc.setFontSize(14);
   doc.setTextColor(...COLOR_SLATE_900);
-  doc.text(String(clamped), cx, cy + 1, { align: 'center' });
+  doc.text(String(clamped), cx, cy + 1.2, { align: 'center' });
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(6.5);
+  doc.setFontSize(7.8);
   doc.setTextColor(...COLOR_SLATE_500);
-  doc.text('/100', cx, cy + 4.8, { align: 'center' });
+  doc.text('/100', cx, cy + 5.6, { align: 'center' });
 }
 
 function drawProgressBar(
@@ -161,24 +161,25 @@ function drawHeaderBanner(
   const margin = 14;
 
   doc.setFillColor(...COLOR_NAVY);
-  doc.rect(0, 0, pageWidth, 29, 'F');
+  doc.rect(0, 0, pageWidth, 33, 'F');
   doc.setFillColor(...COLOR_RED);
-  doc.rect(0, 0, pageWidth, 2.5, 'F');
+  doc.rect(0, 0, pageWidth, 2.8, 'F');
 
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.text(pdfSafeText(title), margin, 12.5);
+  doc.setFontSize(14.5);
+  doc.text(pdfSafeText(title), margin, 14);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
+  doc.setFontSize(10);
   doc.setTextColor(203, 213, 225);
   doc.text(
     pdfSafeText(`${brief.brandName}  |  ${brief.clientName}  |  ${brief.briefNumber}`),
     margin,
-    19
+    21.5
   );
   const dateStr = new Date().toLocaleDateString('id-ID', { dateStyle: 'long' });
+  doc.setFontSize(9.2);
   doc.text(
     pdfSafeText(
       subtitleExtra
@@ -186,10 +187,10 @@ function drawHeaderBanner(
         : `Tanggal cetak: ${dateStr}  |  obeecreatives Packaging OS`
     ),
     margin,
-    24.5
+    28
   );
 
-  return 36;
+  return 40;
 }
 
 function addFootersToAllPages(doc: jsPDF, brief: BriefProject): void {
@@ -201,10 +202,10 @@ function addFootersToAllPages(doc: jsPDF, brief: BriefProject): void {
   for (let p = 1; p <= totalPages; p++) {
     doc.setPage(p);
     doc.setDrawColor(...COLOR_BORDER);
-    doc.setLineWidth(0.2);
-    doc.line(margin, pageHeight - 11.5, pageWidth - margin, pageHeight - 11.5);
+    doc.setLineWidth(0.25);
+    doc.line(margin, pageHeight - 12, pageWidth - margin, pageHeight - 12);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
+    doc.setFontSize(8.5);
     doc.setTextColor(...COLOR_SLATE_500);
     doc.text(
       pdfSafeText(`obeecreatives | ${brief.brandName} (${brief.briefNumber})`),
@@ -240,10 +241,8 @@ function tryEmbedPreviewImage(
 }
 
 /**
- * Appends full visual Dual Audit report pages (matching the app UI cards:
- * artwork preview, dual ring gauges, segment clash alert, 5 Silent Selling progress bars,
- * 6 Visual Identity 2-column cards, 3 VP Test verdict cards, Before->After revision cards,
- * and palette swatches) onto an existing jsPDF document (mm units, portrait A4).
+ * Appends full visual Dual Audit report pages (matching the app UI cards with comfortable,
+ * larger executive-report typography) onto an existing jsPDF document (mm units, portrait A4).
  */
 export function appendVisualAuditPagesToDoc(
   doc: jsPDF,
@@ -257,7 +256,7 @@ export function appendVisualAuditPagesToDoc(
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 14;
   const contentW = pageWidth - margin * 2;
-  const bottomLimit = pageHeight - 16;
+  const bottomLimit = pageHeight - 17;
 
   const targets = selectedAudit ? [selectedAudit] : audits;
   if (targets.length === 0) return;
@@ -273,7 +272,7 @@ export function appendVisualAuditPagesToDoc(
 
     let y = drawHeaderBanner(
       doc,
-      'LAPORAN AI BRAND AUDIT — VISUAL & SILENT SELLING',
+      'LAPORAN BRAND AUDIT - VISUAL & SILENT SELLING',
       brief,
       `Aset: ${record.assetTitle} (${chName})`
     );
@@ -281,30 +280,31 @@ export function appendVisualAuditPagesToDoc(
     const ensureSpace = (needed: number) => {
       if (y + needed > bottomLimit) {
         doc.addPage();
-        y = 16;
+        y = 17;
       }
     };
 
     // ------------------------------------------------------------------
     // 1. HERO EXECUTIVE SUMMARY CARD + ARTWORK THUMBNAIL
     // ------------------------------------------------------------------
-    const hasThumb = Boolean(record.assetPreviewUrl && record.assetPreviewUrl.startsWith('data:image/'));
-    const thumbSize = 31;
-    const textColW = hasThumb ? contentW - thumbSize - 10 : contentW - 8;
+    const hasThumb = Boolean(
+      record.assetPreviewUrl && record.assetPreviewUrl.startsWith('data:image/')
+    );
+    const thumbSize = 35;
+    const textColW = hasThumb ? contentW - thumbSize - 11 : contentW - 10;
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.3);
+    doc.setFontSize(10);
     const summaryLines = doc.splitTextToSize(pdfSafeText(record.executiveSummary), textColW);
-    const heroTextHeight = 14 + summaryLines.length * 3.9;
-    const heroCardH = Math.max(hasThumb ? thumbSize + 8 : 26, heroTextHeight + 6);
+    const heroTextHeight = 16 + summaryLines.length * 4.8;
+    const heroCardH = Math.max(hasThumb ? thumbSize + 9 : 30, heroTextHeight + 7);
 
-    ensureSpace(heroCardH + 4);
+    ensureSpace(heroCardH + 5);
     doc.setFillColor(...COLOR_CARD_BG);
     doc.setDrawColor(...COLOR_BORDER);
-    doc.setLineWidth(0.3);
+    doc.setLineWidth(0.32);
     doc.roundedRect(margin, y, contentW, heroCardH, 2.5, 2.5, 'FD');
 
-    // Top metadata line (Channel · Verdict · Date)
     const analyzedDate = record.analyzedAt
       ? new Date(record.analyzedAt).toLocaleString('id-ID', {
           day: '2-digit',
@@ -313,10 +313,11 @@ export function appendVisualAuditPagesToDoc(
           minute: '2-digit',
         })
       : '';
+
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.5);
+    doc.setFontSize(8.8);
     doc.setTextColor(...COLOR_SLATE_500);
-    doc.text(pdfSafeText(chName), margin + 4, y + 5.5);
+    doc.text(pdfSafeText(chName), margin + 4.5, y + 6.5);
 
     const chTextW = doc.getTextWidth(pdfSafeText(chName));
     const vColor =
@@ -327,46 +328,43 @@ export function appendVisualAuditPagesToDoc(
           : COLOR_RED;
     doc.setTextColor(...vColor);
     const verdictTxt = pdfSafeText(`  |  ${verdictLabel(record.verdict)}`);
-    doc.text(verdictTxt, margin + 4 + chTextW, y + 5.5);
+    doc.text(verdictTxt, margin + 4.5 + chTextW, y + 6.5);
 
     if (analyzedDate) {
       const vTextW = doc.getTextWidth(verdictTxt);
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(...COLOR_SLATE_500);
-      doc.text(pdfSafeText(`  |  ${analyzedDate}`), margin + 4 + chTextW + vTextW, y + 5.5);
+      doc.text(pdfSafeText(`  |  ${analyzedDate}`), margin + 4.5 + chTextW + vTextW, y + 6.5);
     }
 
-    // Asset Title
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12);
+    doc.setFontSize(13.5);
     doc.setTextColor(...COLOR_SLATE_900);
-    doc.text(pdfSafeText(record.assetTitle), margin + 4, y + 11.5);
+    doc.text(pdfSafeText(record.assetTitle), margin + 4.5, y + 13.5);
 
-    // Executive summary
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.3);
+    doc.setFontSize(10);
     doc.setTextColor(...COLOR_SLATE_700);
-    doc.text(summaryLines, margin + 4, y + 16.5);
+    doc.text(summaryLines, margin + 4.5, y + 19.5);
 
-    // Thumbnail on right
     if (hasThumb) {
       tryEmbedPreviewImage(
         doc,
         record.assetPreviewUrl,
-        margin + contentW - thumbSize - 4,
-        y + 4,
+        margin + contentW - thumbSize - 4.5,
+        y + 4.5,
         thumbSize,
         thumbSize
       );
     }
 
-    y += heroCardH + 4;
+    y += heroCardH + 5;
 
     // ------------------------------------------------------------------
     // 2. DUAL SCORE CARDS (2 SIDE-BY-SIDE CARDS WITH RING GAUGES)
     // ------------------------------------------------------------------
-    const dualH = 26;
-    ensureSpace(dualH + 4);
+    const dualH = 31;
+    ensureSpace(dualH + 5);
     const gap = 4;
     const halfW = (contentW - gap) / 2;
 
@@ -392,138 +390,137 @@ export function appendVisualAuditPagesToDoc(
       doc.setLineWidth(0.35);
       doc.roundedRect(sc.x, y, halfW, dualH, 2.5, 2.5, 'FD');
 
-      drawRingGauge(doc, sc.x + 14.5, y + dualH / 2, 9.2, sc.score, col);
+      drawRingGauge(doc, sc.x + 15.5, y + dualH / 2, 10.5, sc.score, col);
 
-      const tx = sc.x + 27.5;
-      const tw = halfW - 31;
+      const tx = sc.x + 29.5;
+      const tw = halfW - 33;
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9);
+      doc.setFontSize(10.5);
       doc.setTextColor(...COLOR_SLATE_900);
-      doc.text(pdfSafeText(sc.title), tx, y + 7.5);
+      doc.text(pdfSafeText(sc.title), tx, y + 8.5);
 
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8);
+      doc.setFontSize(9.5);
       doc.setTextColor(...col);
-      doc.text(pdfSafeText(scoreStatusLabel(sc.score)), tx, y + 12.2);
+      doc.text(pdfSafeText(scoreStatusLabel(sc.score)), tx, y + 14.2);
 
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.4);
+      doc.setFontSize(8.8);
       doc.setTextColor(...COLOR_SLATE_500);
       const descLines = doc.splitTextToSize(pdfSafeText(sc.desc), tw);
-      doc.text(descLines, tx, y + 16.5);
+      doc.text(descLines, tx, y + 19.6);
     }
 
-    y += dualH + 4;
+    y += dualH + 5;
 
     // ------------------------------------------------------------------
     // 3. SEGMENT CLASH WARNING CALLOUT BOX
     // ------------------------------------------------------------------
     if (record.segmentClashDetected && record.segmentClashRecommendation) {
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.2);
+      doc.setFontSize(9.8);
       const clashLines = doc.splitTextToSize(
         pdfSafeText(record.segmentClashRecommendation),
-        contentW - 10
+        contentW - 11
       );
-      const clashH = 10 + clashLines.length * 3.9;
-      ensureSpace(clashH + 4);
+      const clashH = 12 + clashLines.length * 4.7;
+      ensureSpace(clashH + 5);
 
       doc.setFillColor(...COLOR_AMBER_BG);
       doc.setDrawColor(...COLOR_AMBER_BORDER);
       doc.setLineWidth(0.35);
       doc.roundedRect(margin, y, contentW, clashH, 2.5, 2.5, 'FD');
 
-      // Left accent bar
       doc.setFillColor(...COLOR_AMBER);
-      doc.rect(margin, y + 1.5, 1.8, clashH - 3, 'F');
+      doc.rect(margin, y + 1.5, 2, clashH - 3, 'F');
 
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.5);
+      doc.setFontSize(10);
       doc.setTextColor(...COLOR_AMBER_DARK);
       doc.text(
         'Terdeteksi Tabrakan Segmen SKU pada Frame / Lineup (Set Kemasan)',
-        margin + 5,
-        y + 5.8
+        margin + 5.5,
+        y + 6.8
       );
 
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.1);
+      doc.setFontSize(9.6);
       doc.setTextColor(120, 53, 15);
-      doc.text(clashLines, margin + 5, y + 10.5);
+      doc.text(clashLines, margin + 5.5, y + 12.2);
 
-      y += clashH + 4.5;
+      y += clashH + 5.5;
     }
 
     // ------------------------------------------------------------------
     // 4. SKOR 2 — AUDIT 5 PARAMETER SILENT SELLING (PROGRESS BAR CARDS)
     // ------------------------------------------------------------------
     if (record.silentSellingDimensions && record.silentSellingDimensions.length > 0) {
-      ensureSpace(16);
+      ensureSpace(18);
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9.5);
+      doc.setFontSize(11.2);
       doc.setTextColor(...COLOR_SLATE_900);
-      doc.text('Skor 2 - Audit 5 Parameter Value Proposition & Silent Selling', margin, y + 4);
+      doc.text('Skor 2 - Audit 5 Parameter Value Proposition & Silent Selling', margin, y + 4.5);
       doc.setTextColor(...scoreColor(ss));
-      doc.text(`${ss}/100`, margin + contentW, y + 4, { align: 'right' });
-      y += 7;
+      doc.text(`${ss}/100`, margin + contentW, y + 4.5, { align: 'right' });
+      y += 8.2;
 
       for (const dim of record.silentSellingDimensions) {
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.9);
-        const noteLines = doc.splitTextToSize(pdfSafeText(dim.note), contentW - 8);
-        const cardH = 12.5 + noteLines.length * 3.7;
-        ensureSpace(cardH + 2.5);
+        doc.setFontSize(9.5);
+        const noteLines = doc.splitTextToSize(pdfSafeText(dim.note), contentW - 9);
+        const cardH = 14.5 + noteLines.length * 4.5;
+        ensureSpace(cardH + 3);
 
         const col = scoreColor(dim.score);
         doc.setFillColor(255, 255, 255);
         doc.setDrawColor(...COLOR_BORDER);
-        doc.setLineWidth(0.28);
-        doc.roundedRect(margin, y, contentW, cardH, 2, 2, 'FD');
+        doc.setLineWidth(0.3);
+        doc.roundedRect(margin, y, contentW, cardH, 2.2, 2.2, 'FD');
 
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8.4);
+        doc.setFontSize(10);
         doc.setTextColor(...COLOR_SLATE_900);
-        doc.text(pdfSafeText(dim.label), margin + 4, y + 5.2);
+        doc.text(pdfSafeText(dim.label), margin + 4.5, y + 6.2);
 
         doc.setTextColor(...col);
-        doc.text(`${dim.score}/100`, margin + contentW - 4, y + 5.2, { align: 'right' });
+        doc.text(`${dim.score}/100`, margin + contentW - 4.5, y + 6.2, { align: 'right' });
 
-        drawProgressBar(doc, margin + 4, y + 7.2, contentW - 8, 2.2, dim.score, col);
+        drawProgressBar(doc, margin + 4.5, y + 8.4, contentW - 9, 2.5, dim.score, col);
 
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.9);
+        doc.setFontSize(9.5);
         doc.setTextColor(...COLOR_SLATE_700);
-        doc.text(noteLines, margin + 4, y + 12.8);
+        doc.text(noteLines, margin + 4.5, y + 15);
 
-        y += cardH + 2.4;
+        y += cardH + 3;
       }
-      y += 3;
+      y += 4;
     }
 
     // ------------------------------------------------------------------
     // 5. SKOR 1 — AUDIT 6 DIMENSI VISUAL (2-COLUMN PROGRESS BAR CARDS)
     // ------------------------------------------------------------------
     if (record.dimensions.length > 0) {
-      ensureSpace(18);
+      ensureSpace(20);
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9.5);
+      doc.setFontSize(11.2);
       doc.setTextColor(...COLOR_SLATE_900);
-      doc.text('Skor 1 - Audit 6 Dimensi Konsistensi Identitas Visual', margin, y + 4);
+      doc.text('Skor 1 - Audit 6 Dimensi Konsistensi Identitas Visual', margin, y + 4.5);
       doc.setTextColor(...scoreColor(vis));
-      doc.text(`${vis}/100`, margin + contentW, y + 4, { align: 'right' });
-      y += 7;
+      doc.text(`${vis}/100`, margin + contentW, y + 4.5, { align: 'right' });
+      y += 8.2;
 
       const colW = (contentW - 4) / 2;
       for (let i = 0; i < record.dimensions.length; i += 2) {
         const pair = record.dimensions.slice(i, i + 2);
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.7);
+        doc.setFontSize(9.2);
 
-        const wrappedPair = pair.map(d => doc.splitTextToSize(pdfSafeText(d.note), colW - 7));
+        const wrappedPair = pair.map(d => doc.splitTextToSize(pdfSafeText(d.note), colW - 8));
         const maxLines = Math.max(...wrappedPair.map(lines => lines.length));
-        const rowH = 12.8 + maxLines * 3.6;
+        const rowH = 14.5 + maxLines * 4.35;
 
-        ensureSpace(rowH + 3);
+        ensureSpace(rowH + 3.5);
 
         pair.forEach((dim, idx) => {
           const cx = margin + idx * (colW + 4);
@@ -531,28 +528,28 @@ export function appendVisualAuditPagesToDoc(
 
           doc.setFillColor(255, 255, 255);
           doc.setDrawColor(...COLOR_BORDER);
-          doc.setLineWidth(0.28);
-          doc.roundedRect(cx, y, colW, rowH, 2, 2, 'FD');
+          doc.setLineWidth(0.3);
+          doc.roundedRect(cx, y, colW, rowH, 2.2, 2.2, 'FD');
 
           doc.setFont('helvetica', 'bold');
-          doc.setFontSize(8.2);
+          doc.setFontSize(9.6);
           doc.setTextColor(...COLOR_SLATE_900);
-          doc.text(pdfSafeText(dim.label), cx + 3.5, y + 5.2);
+          doc.text(pdfSafeText(dim.label), cx + 4, y + 6.2);
 
           doc.setTextColor(...col);
-          doc.text(`${dim.score}/100`, cx + colW - 3.5, y + 5.2, { align: 'right' });
+          doc.text(`${dim.score}/100`, cx + colW - 4, y + 6.2, { align: 'right' });
 
-          drawProgressBar(doc, cx + 3.5, y + 7.1, colW - 7, 2.0, dim.score, col);
+          drawProgressBar(doc, cx + 4, y + 8.3, colW - 8, 2.3, dim.score, col);
 
           doc.setFont('helvetica', 'normal');
-          doc.setFontSize(7.7);
+          doc.setFontSize(9.2);
           doc.setTextColor(...COLOR_SLATE_700);
-          doc.text(wrappedPair[idx], cx + 3.5, y + 12.6);
+          doc.text(wrappedPair[idx], cx + 4, y + 14.6);
         });
 
-        y += rowH + 2.8;
+        y += rowH + 3.2;
       }
-      y += 3;
+      y += 4;
     }
 
     // ------------------------------------------------------------------
@@ -564,29 +561,29 @@ export function appendVisualAuditPagesToDoc(
         { title: '2. Uji "Bisa Dibantah?"', item: record.vpTests.provable },
         { title: '3. Uji "Bisa Ditiru Pesaing?"', item: record.vpTests.competitorCopyable },
       ];
-      const triGap = 3;
+      const triGap = 3.2;
       const triW = (contentW - triGap * 2) / 3;
 
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.9);
-      const titleBlocks = vpCards.map(c => doc.splitTextToSize(pdfSafeText(c.title), triW - 6));
+      doc.setFontSize(9.2);
+      const titleBlocks = vpCards.map(c => doc.splitTextToSize(pdfSafeText(c.title), triW - 6.5));
       const maxTitleLines = Math.max(...titleBlocks.map(t => t.length));
 
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.5);
+      doc.setFontSize(8.9);
       const reasonBlocks = vpCards.map(c =>
-        doc.splitTextToSize(pdfSafeText(c.item.reason), triW - 6)
+        doc.splitTextToSize(pdfSafeText(c.item.reason), triW - 6.5)
       );
       const maxReasonLines = Math.max(...reasonBlocks.map(r => r.length));
 
-      const triH = 12 + maxTitleLines * 3.7 + maxReasonLines * 3.55;
-      ensureSpace(triH + 11);
+      const triH = 14 + maxTitleLines * 4.3 + maxReasonLines * 4.25;
+      ensureSpace(triH + 12);
 
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9.5);
+      doc.setFontSize(11.2);
       doc.setTextColor(...COLOR_SLATE_900);
-      doc.text('Auto-Check: Vonis 3 Alat Uji Value Proposition', margin, y + 4);
-      y += 7;
+      doc.text('Auto-Check: Vonis 3 Alat Uji Value Proposition', margin, y + 4.5);
+      y += 8.2;
 
       vpCards.forEach((card, idx) => {
         const cx = margin + idx * (triW + triGap);
@@ -594,47 +591,47 @@ export function appendVisualAuditPagesToDoc(
 
         doc.setFillColor(...st.bg);
         doc.setDrawColor(...st.border);
-        doc.setLineWidth(0.32);
+        doc.setLineWidth(0.35);
         doc.roundedRect(cx, y, triW, triH, 2.2, 2.2, 'FD');
 
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7.9);
+        doc.setFontSize(9.2);
         doc.setTextColor(...COLOR_SLATE_900);
-        doc.text(titleBlocks[idx], cx + 3, y + 5.2);
+        doc.text(titleBlocks[idx], cx + 3.2, y + 6);
 
-        const badgeY = y + 5.2 + maxTitleLines * 3.7 + 1.5;
+        const badgeY = y + 6 + maxTitleLines * 4.3 + 1.8;
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7.4);
+        doc.setFontSize(8.8);
         doc.setTextColor(...st.text);
-        doc.text(pdfSafeText(card.item.verdict), cx + 3, badgeY);
+        doc.text(pdfSafeText(card.item.verdict), cx + 3.2, badgeY);
 
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.5);
+        doc.setFontSize(8.9);
         doc.setTextColor(...COLOR_SLATE_700);
-        doc.text(reasonBlocks[idx], cx + 3, badgeY + 4.4);
+        doc.text(reasonBlocks[idx], cx + 3.2, badgeY + 5.2);
       });
 
-      y += triH + 5;
+      y += triH + 6;
     }
 
     // ------------------------------------------------------------------
     // 7. PAKET REVISI TEKS DESAIN (BEFORE -> AFTER SIDE-BY-SIDE CARDS)
     // ------------------------------------------------------------------
     if (record.copyRevisionKit) {
-      ensureSpace(16);
+      ensureSpace(18);
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9.5);
+      doc.setFontSize(11.2);
       doc.setTextColor(...COLOR_SLATE_900);
-      doc.text('Paket Revisi Teks Desain (Before -> After Tanpa Harus Foto Ulang)', margin, y + 4);
+      doc.text('Paket Revisi Teks Desain (Before -> After Tanpa Harus Foto Ulang)', margin, y + 4.5);
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.6);
+      doc.setFontSize(9);
       doc.setTextColor(...COLOR_SLATE_500);
       doc.text(
         'Copy pengganti siap tempel ke kanvas kemasan/poster atau kirim ke klien tanpa pemotretan ulang.',
         margin,
-        y + 8.3
+        y + 9.4
       );
-      y += 11.2;
+      y += 12.8;
 
       const kit = record.copyRevisionKit;
       const entries = [
@@ -645,103 +642,269 @@ export function appendVisualAuditPagesToDoc(
         { label: 'Footer CTA & Jalur Beli Mobile', pair: kit.footerCta },
       ];
 
-      const innerGap = 3;
-      const innerW = (contentW - 8 - innerGap) / 2;
+      const innerGap = 3.5;
+      const innerW = (contentW - 9 - innerGap) / 2;
 
       for (const entry of entries) {
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.8);
-        const beforeLines = doc.splitTextToSize(pdfSafeText(entry.pair.before), innerW - 6);
+        doc.setFontSize(9.4);
+        const beforeLines = doc.splitTextToSize(pdfSafeText(entry.pair.before), innerW - 7);
         doc.setFont('helvetica', 'bold');
-        const afterLines = doc.splitTextToSize(pdfSafeText(entry.pair.after), innerW - 6);
+        const afterLines = doc.splitTextToSize(pdfSafeText(entry.pair.after), innerW - 7);
         const boxTextLines = Math.max(beforeLines.length, afterLines.length);
-        const innerBoxH = 8.2 + boxTextLines * 3.7;
-        const outerCardH = 8.5 + innerBoxH + 3.5;
+        const innerBoxH = 9.5 + boxTextLines * 4.45;
+        const outerCardH = 9.8 + innerBoxH + 4;
 
-        ensureSpace(outerCardH + 2.5);
+        ensureSpace(outerCardH + 3);
 
-        // Outer card
         doc.setFillColor(255, 255, 255);
         doc.setDrawColor(...COLOR_BORDER);
-        doc.setLineWidth(0.28);
+        doc.setLineWidth(0.3);
         doc.roundedRect(margin, y, contentW, outerCardH, 2.2, 2.2, 'FD');
 
-        // Slot header
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8.3);
+        doc.setFontSize(9.8);
         doc.setTextColor(...COLOR_SLATE_900);
-        doc.text(pdfSafeText(entry.label), margin + 4, y + 5.5);
+        doc.text(pdfSafeText(entry.label), margin + 4.5, y + 6.4);
 
-        const innerY = y + 8;
+        const innerY = y + 9.2;
 
         // Left box: BEFORE
-        const leftX = margin + 4;
+        const leftX = margin + 4.5;
         doc.setFillColor(...COLOR_CARD_BG);
         doc.setDrawColor(...COLOR_BORDER);
         doc.setLineWidth(0.25);
         doc.roundedRect(leftX, innerY, innerW, innerBoxH, 1.8, 1.8, 'FD');
 
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(6.6);
+        doc.setFontSize(7.8);
         doc.setTextColor(...COLOR_SLATE_500);
-        doc.text('BEFORE (SAAT INI)', leftX + 3, innerY + 4.3);
+        doc.text('BEFORE (SAAT INI)', leftX + 3.5, innerY + 5);
 
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.8);
+        doc.setFontSize(9.4);
         doc.setTextColor(...COLOR_SLATE_700);
-        doc.text(beforeLines, leftX + 3, innerY + 8.3);
+        doc.text(beforeLines, leftX + 3.5, innerY + 9.8);
 
         // Right box: AFTER
         const rightX = leftX + innerW + innerGap;
         doc.setFillColor(...COLOR_EMERALD_BG);
         doc.setDrawColor(...COLOR_EMERALD_BORDER);
-        doc.setLineWidth(0.32);
+        doc.setLineWidth(0.35);
         doc.roundedRect(rightX, innerY, innerW, innerBoxH, 1.8, 1.8, 'FD');
 
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(6.6);
+        doc.setFontSize(7.8);
         doc.setTextColor(...COLOR_EMERALD);
-        doc.text('AFTER (SIAP PAKAI)', rightX + 3, innerY + 4.3);
+        doc.text('AFTER (SIAP PAKAI)', rightX + 3.5, innerY + 5);
 
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7.8);
+        doc.setFontSize(9.4);
         doc.setTextColor(...COLOR_SLATE_900);
-        doc.text(afterLines, rightX + 3, innerY + 8.3);
+        doc.text(afterLines, rightX + 3.5, innerY + 9.8);
 
-        y += outerCardH + 2.5;
+        y += outerCardH + 3;
       }
-      y += 2;
+      y += 3;
     }
 
     // ------------------------------------------------------------------
-    // 8. PALETTE SWATCH COMPARISON + STRENGTHS & DESIGNER CHECKLIST
+    // 7B. PETA REVISI VISUAL (REDLINE MARKUP + PIN BERNOMOR)
+    // ------------------------------------------------------------------
+    if (
+      record.assetPreviewUrl &&
+      record.assetPreviewUrl.startsWith('data:image/') &&
+      record.visualAnnotations &&
+      record.visualAnnotations.length > 0
+    ) {
+      const anns = record.visualAnnotations;
+      const imgFormat = record.assetPreviewUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+      let imgRatio = 1;
+      try {
+        const props = doc.getImageProperties(record.assetPreviewUrl);
+        if (props.width > 0 && props.height > 0) {
+          imgRatio = props.height / props.width;
+        }
+      } catch {
+        imgRatio = 1;
+      }
+
+      const redlineImgW = 86;
+      const redlineImgH = Math.max(56, Math.min(112, Math.round(redlineImgW * imgRatio)));
+      const legendX = margin + redlineImgW + 5;
+      const legendW = contentW - redlineImgW - 5;
+
+      ensureSpace(redlineImgH + 18);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11.2);
+      doc.setTextColor(...COLOR_SLATE_900);
+      doc.text('Peta Revisi Visual (Redline Markup pada Gambar Asli)', margin, y + 4.5);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.8);
+      doc.setTextColor(...COLOR_SLATE_500);
+      doc.text(
+        'Kotak merah/oranye = area yang harus diperbaiki  |  Kotak hijau = area yang dipertahankan',
+        margin,
+        y + 9.4
+      );
+      y += 12.6;
+
+      const imgTopY = y;
+      try {
+        doc.setFillColor(15, 23, 42);
+        doc.setDrawColor(...COLOR_BORDER);
+        doc.setLineWidth(0.35);
+        doc.roundedRect(margin, imgTopY, redlineImgW, redlineImgH, 2, 2, 'FD');
+        doc.addImage(
+          record.assetPreviewUrl,
+          imgFormat,
+          margin + 0.6,
+          imgTopY + 0.6,
+          redlineImgW - 1.2,
+          redlineImgH - 1.2,
+          undefined,
+          'FAST'
+        );
+
+        const innerImgX = margin + 0.6;
+        const innerImgY = imgTopY + 0.6;
+        const innerImgW = redlineImgW - 1.2;
+        const innerImgH = redlineImgH - 1.2;
+
+        for (const ann of anns) {
+          const [ymin, xmin, ymax, xmax] = ann.box;
+          const bx = innerImgX + (xmin / 1000) * innerImgW;
+          const by = innerImgY + (ymin / 1000) * innerImgH;
+          const bw = Math.max(4, ((xmax - xmin) / 1000) * innerImgW);
+          const bh = Math.max(4, ((ymax - ymin) / 1000) * innerImgH);
+
+          const col: RGB =
+            ann.kind === 'keep'
+              ? COLOR_EMERALD
+              : ann.priority === 'high'
+                ? COLOR_RED
+                : COLOR_AMBER;
+
+          doc.setDrawColor(255, 255, 255);
+          doc.setLineWidth(1.0);
+          doc.rect(bx, by, bw, bh, 'S');
+
+          doc.setDrawColor(...col);
+          doc.setLineWidth(0.6);
+          doc.rect(bx, by, bw, bh, 'S');
+
+          const pinR = 2.6;
+          const pinX = Math.max(innerImgX + pinR, Math.min(innerImgX + innerImgW - pinR, bx));
+          const pinY = Math.max(innerImgY + pinR, Math.min(innerImgY + innerImgH - pinR, by));
+          doc.setFillColor(255, 255, 255);
+          doc.circle(pinX, pinY, pinR + 0.45, 'F');
+          doc.setFillColor(...col);
+          doc.circle(pinX, pinY, pinR, 'F');
+
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(7.5);
+          doc.setTextColor(255, 255, 255);
+          doc.text(String(ann.pinNumber), pinX, pinY + 1, { align: 'center' });
+        }
+      } catch {
+        // Ignore if preview image cannot be embedded
+      }
+
+      let ly = imgTopY;
+      for (const ann of anns) {
+        const isBeside = ly < imgTopY + redlineImgH - 8;
+        const cardX = isBeside ? legendX : margin;
+        const cardW = isBeside ? legendW : contentW;
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.8);
+        const instLines = doc.splitTextToSize(pdfSafeText(ann.instruction), cardW - 11);
+        const itemH = 9 + instLines.length * 4.15;
+
+        if (!isBeside && ly + itemH > bottomLimit) {
+          doc.addPage();
+          ly = 17;
+        }
+
+        const isKeep = ann.kind === 'keep';
+        const col: RGB = isKeep
+          ? COLOR_EMERALD
+          : ann.priority === 'high'
+            ? COLOR_RED
+            : COLOR_AMBER;
+        const bg: RGB = isKeep
+          ? COLOR_EMERALD_BG
+          : ann.priority === 'high'
+            ? COLOR_RED_BG
+            : COLOR_AMBER_BG;
+        const brd: RGB = isKeep
+          ? COLOR_EMERALD_BORDER
+          : ann.priority === 'high'
+            ? COLOR_RED_BORDER
+            : COLOR_AMBER_BORDER;
+
+        doc.setFillColor(...bg);
+        doc.setDrawColor(...brd);
+        doc.setLineWidth(0.28);
+        doc.roundedRect(cardX, ly, cardW, itemH, 1.8, 1.8, 'FD');
+
+        doc.setFillColor(...col);
+        doc.circle(cardX + 4.8, ly + 4.8, 2.5, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.4);
+        doc.setTextColor(255, 255, 255);
+        doc.text(String(ann.pinNumber), cardX + 4.8, ly + 5.7, { align: 'center' });
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9);
+        doc.setTextColor(...COLOR_SLATE_900);
+        doc.text(
+          pdfSafeText(`${ann.areaLabel} (${isKeep ? 'PERTAHANKAN' : 'PERBAIKI'})`),
+          cardX + 9,
+          ly + 5.8
+        );
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.8);
+        doc.setTextColor(...COLOR_SLATE_700);
+        doc.text(instLines, cardX + 9, ly + 10.6);
+
+        ly += itemH + 2.4;
+      }
+
+      y = Math.max(imgTopY + redlineImgH, ly) + 5;
+    }
+
+    // ------------------------------------------------------------------
+    // 8. PALETTE SWATCH COMPARISON + DESIGNER CHECKLIST
     // ------------------------------------------------------------------
     if (record.detectedColors.length > 0 || brandBrain.primaryColors.length > 0) {
-      ensureSpace(22);
+      ensureSpace(26);
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9);
+      doc.setFontSize(10.8);
       doc.setTextColor(...COLOR_SLATE_900);
-      doc.text('Perbandingan Palet Warna (Brand Brain vs Aset Terdeteksi)', margin, y + 4);
-      y += 7;
+      doc.text('Perbandingan Palet Warna (Brand Brain vs Aset Terdeteksi)', margin, y + 4.5);
+      y += 8.2;
 
       const drawSwatchRow = (label: string, colors: string[], startX: number, rowW: number) => {
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7.4);
+        doc.setFontSize(8.2);
         doc.setTextColor(...COLOR_SLATE_500);
-        doc.text(label, startX, y + 3);
+        doc.text(label, startX, y + 3.5);
         const list = colors.slice(0, 6);
         if (list.length === 0) return;
-        const sw = Math.min(13, (rowW - (list.length - 1) * 1.5) / list.length);
+        const sw = Math.min(14, (rowW - (list.length - 1) * 1.5) / list.length);
         list.forEach((hex, idx) => {
           const rgb = hexToRgb(hex) || [148, 163, 184];
           const sx = startX + idx * (sw + 1.5);
           doc.setFillColor(...rgb);
           doc.setDrawColor(...COLOR_BORDER);
-          doc.roundedRect(sx, y + 4.5, sw, 5.5, 1, 1, 'FD');
+          doc.roundedRect(sx, y + 5.2, sw, 6.2, 1, 1, 'FD');
           doc.setFont('helvetica', 'normal');
-          doc.setFontSize(6);
+          doc.setFontSize(6.8);
           doc.setTextColor(...COLOR_SLATE_700);
-          doc.text(pdfSafeText(hex.toUpperCase()), sx + sw / 2, y + 13, { align: 'center' });
+          doc.text(pdfSafeText(hex.toUpperCase()), sx + sw / 2, y + 14.8, { align: 'center' });
         });
       };
 
@@ -753,32 +916,33 @@ export function appendVisualAuditPagesToDoc(
         margin + palHalfW + 6,
         palHalfW
       );
-      y += 17;
+      y += 20;
     }
 
     if (record.actionItems.length > 0) {
-      ensureSpace(14);
+      ensureSpace(16);
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9);
+      doc.setFontSize(10.8);
       doc.setTextColor(...COLOR_SLATE_900);
-      doc.text('Checklist Perbaikan Desainer', margin, y + 4);
-      y += 7;
+      doc.text('Checklist Perbaikan Desainer', margin, y + 4.5);
+      y += 8.2;
 
       for (const act of record.actionItems) {
         const prefix = act.done ? '[SELESAI]' : `[${act.priority.toUpperCase()}]`;
         const line = pdfSafeText(`${prefix} ${act.title} - ${act.detail}`);
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.9);
-        const wrapped = doc.splitTextToSize(line, contentW - 6);
-        ensureSpace(wrapped.length * 3.8 + 3);
+        doc.setFontSize(9.4);
+        const wrapped = doc.splitTextToSize(line, contentW - 8);
+        const boxH = wrapped.length * 4.5 + 4.5;
+        ensureSpace(boxH + 2.5);
 
         doc.setFillColor(...COLOR_CARD_BG);
         doc.setDrawColor(...COLOR_BORDER);
-        doc.setLineWidth(0.22);
-        doc.roundedRect(margin, y, contentW, wrapped.length * 3.8 + 3.2, 1.5, 1.5, 'FD');
+        doc.setLineWidth(0.25);
+        doc.roundedRect(margin, y, contentW, boxH, 1.8, 1.8, 'FD');
         doc.setTextColor(...COLOR_SLATE_700);
-        doc.text(wrapped, margin + 3, y + 4.3);
-        y += wrapped.length * 3.8 + 4.8;
+        doc.text(wrapped, margin + 4, y + 5.5);
+        y += boxH + 2.4;
       }
     }
   });
@@ -806,44 +970,44 @@ export function appendBrandBrainPagesToDoc(
   );
 
   const ensureSpace = (needed: number) => {
-    if (y + needed > pageHeight - 16) {
+    if (y + needed > pageHeight - 17) {
       doc.addPage();
-      y = 16;
+      y = 17;
     }
   };
 
   const addSectionHeading = (title: string) => {
-    ensureSpace(12);
+    ensureSpace(14);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
+    doc.setFontSize(11.5);
     doc.setTextColor(...COLOR_SLATE_900);
     doc.text(pdfSafeText(title), margin, y);
-    y += 1.8;
+    y += 2;
     doc.setDrawColor(...COLOR_RED);
-    doc.setLineWidth(0.5);
-    doc.line(margin, y, margin + 28, y);
+    doc.setLineWidth(0.6);
+    doc.line(margin, y, margin + 30, y);
     doc.setDrawColor(...COLOR_BORDER);
-    doc.setLineWidth(0.2);
-    doc.line(margin + 28, y, pageWidth - margin, y);
-    y += 5;
+    doc.setLineWidth(0.25);
+    doc.line(margin + 30, y, pageWidth - margin, y);
+    y += 6;
   };
 
   const addField = (label: string, value: string, indent = 0) => {
     const cleanVal = pdfSafeText(value || '-');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.3);
+    doc.setFontSize(9.8);
     doc.setTextColor(...COLOR_SLATE_900);
-    ensureSpace(8);
+    ensureSpace(10);
     doc.text(pdfSafeText(label), margin + indent, y);
-    y += 3.8;
+    y += 4.6;
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.2);
+    doc.setFontSize(9.8);
     doc.setTextColor(...COLOR_SLATE_700);
     const wrapped = doc.splitTextToSize(cleanVal, maxWidth - indent);
-    ensureSpace(wrapped.length * 3.9 + 2);
+    ensureSpace(wrapped.length * 4.7 + 2.5);
     doc.text(wrapped, margin + indent, y);
-    y += wrapped.length * 3.9 + 2.4;
+    y += wrapped.length * 4.7 + 3.2;
   };
 
   // 1. Brand DNA & Visual Identity
@@ -862,15 +1026,15 @@ export function appendBrandBrainPagesToDoc(
 
   // Color Palette Swatches
   if (brandBrain.primaryColors.length > 0) {
-    ensureSpace(16);
+    ensureSpace(19);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.3);
+    doc.setFontSize(9.8);
     doc.setTextColor(...COLOR_SLATE_900);
     doc.text('Palet Warna Resmi:', margin, y);
-    y += 3.5;
+    y += 4;
 
     const swatchW = Math.min(
-      28,
+      30,
       (maxWidth - (brandBrain.primaryColors.length - 1) * 3) / brandBrain.primaryColors.length
     );
     brandBrain.primaryColors.forEach((hex, idx) => {
@@ -878,13 +1042,13 @@ export function appendBrandBrainPagesToDoc(
       const x = margin + idx * (swatchW + 3);
       doc.setFillColor(...rgb);
       doc.setDrawColor(...COLOR_BORDER);
-      doc.roundedRect(x, y, swatchW, 7, 1, 1, 'FD');
+      doc.roundedRect(x, y, swatchW, 8, 1.2, 1.2, 'FD');
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.4);
+      doc.setFontSize(8.4);
       doc.setTextColor(...COLOR_SLATE_700);
-      doc.text(pdfSafeText(hex.toUpperCase()), x + swatchW / 2, y + 11, { align: 'center' });
+      doc.text(pdfSafeText(hex.toUpperCase()), x + swatchW / 2, y + 12.6, { align: 'center' });
     });
-    y += 15;
+    y += 17.5;
   }
 
   // 2. Packaging & Visual Value Proposition
@@ -893,70 +1057,72 @@ export function appendBrandBrainPagesToDoc(
     addSectionHeading('02. Packaging & Visual Value Proposition (Silent Selling)');
     addField('Formula 1 Kalimat Value Proposition', vp.vpOneLiner);
 
-    ensureSpace(10);
+    ensureSpace(12);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.8);
+    doc.setFontSize(10.4);
     doc.setTextColor(...COLOR_SLATE_900);
     doc.text('A. Pemisahan Target Segmen Kemasan (1 Varian = 1 Fokus Pembeli)', margin, y);
-    y += 4.5;
+    y += 5.5;
     addField('Retail / Pemakai Harian', vp.segments.retail, 2);
     addField('Kado / Hampers', vp.segments.giftHampers, 2);
     addField('B2B / Grosir / Curah', vp.segments.b2bWholesale, 2);
 
-    ensureSpace(10);
+    ensureSpace(12);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.8);
+    doc.setFontSize(10.4);
     doc.setTextColor(...COLOR_SLATE_900);
     doc.text('B. Hirarki Teks Panel Depan (Front-of-Pack - 3 Detik Pertama)', margin, y);
-    y += 4.5;
+    y += 5.5;
     addField('Hook Pembeda Utama (3-6 kata)', vp.frontOfPack.primaryHook, 2);
     addField('Bukti Teknis / Material Singkat', vp.frontOfPack.technicalProof, 2);
     addField('Slot Netto / Berat Bersih', vp.frontOfPack.netWeightSlot, 2);
 
     if (vp.frontOfPack.trustBadgeSlots.length > 0) {
-      ensureSpace(10);
+      ensureSpace(12);
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.3);
+      doc.setFontSize(9.8);
       doc.setTextColor(...COLOR_SLATE_900);
       doc.text('Slot Wajib Trust Badge (Logo + Nomor BPOM / P-IRT / Halal):', margin + 2, y);
-      y += 4;
+      y += 4.8;
       doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.6);
       for (const slot of vp.frontOfPack.trustBadgeSlots) {
         const line = pdfSafeText(`- ${slot}`);
         const wrapped = doc.splitTextToSize(line, maxWidth - 4);
-        ensureSpace(wrapped.length * 3.9 + 1.5);
+        ensureSpace(wrapped.length * 4.6 + 1.8);
         doc.setTextColor(
           ...(slot.includes('Wajib Verifikasi') ? COLOR_AMBER_DARK : COLOR_SLATE_700)
         );
         doc.text(wrapped, margin + 4, y);
-        y += wrapped.length * 3.9 + 1.2;
+        y += wrapped.length * 4.6 + 1.6;
       }
-      y += 2;
+      y += 2.5;
     }
 
-    ensureSpace(10);
+    ensureSpace(12);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.8);
+    doc.setFontSize(10.4);
     doc.setTextColor(...COLOR_SLATE_900);
     doc.text('C. Blok Teks Panel Belakang & Kepatuhan Klaim', margin, y);
-    y += 4.5;
+    y += 5.5;
 
     if (vp.backOfPack.measuredUsageSteps.length > 0) {
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.3);
+      doc.setFontSize(9.8);
       doc.setTextColor(...COLOR_SLATE_900);
       doc.text('Cara Pakai / Penyajian Terukur:', margin + 2, y);
-      y += 4;
+      y += 4.8;
       doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.6);
       doc.setTextColor(...COLOR_SLATE_700);
       vp.backOfPack.measuredUsageSteps.forEach((step, idx) => {
         const cleanStep = pdfSafeText(`${idx + 1}. ${stripLeadingNumber(step)}`);
         const wrapped = doc.splitTextToSize(cleanStep, maxWidth - 4);
-        ensureSpace(wrapped.length * 3.9 + 1.5);
+        ensureSpace(wrapped.length * 4.6 + 1.8);
         doc.text(wrapped, margin + 4, y);
-        y += wrapped.length * 3.9 + 1.2;
+        y += wrapped.length * 4.6 + 1.6;
       });
-      y += 2;
+      y += 2.5;
     }
 
     addField('Batas Etika / Disclaimer (Anti-Overclaim Medis)', vp.backOfPack.ethicsDisclaimer, 2);
@@ -964,16 +1130,16 @@ export function appendBrandBrainPagesToDoc(
     if (vp.backOfPack.verificationFlags.length > 0) {
       addSectionHeading('03. Daftar Data Belum Lengkap [Wajib Verifikasi Klien]');
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.2);
+      doc.setFontSize(9.6);
       for (const flag of vp.backOfPack.verificationFlags) {
         const line = pdfSafeText(`[ ] ${flag}`);
         const wrapped = doc.splitTextToSize(line, maxWidth - 2);
-        ensureSpace(wrapped.length * 3.9 + 1.5);
+        ensureSpace(wrapped.length * 4.6 + 2);
         doc.setTextColor(...COLOR_AMBER_DARK);
         doc.text(wrapped, margin + 2, y);
-        y += wrapped.length * 3.9 + 1.5;
+        y += wrapped.length * 4.6 + 2;
       }
-      y += 2;
+      y += 2.5;
     }
   }
 
@@ -990,7 +1156,7 @@ export function appendBrandBrainPagesToDoc(
 
 /**
  * Exports Brand Brain & VP Kemasan PDF — and automatically appends full visual Dual Audit
- * report pages when AI Brand Audits exist on this project.
+ * report pages when Brand Audits exist on this project.
  */
 export function exportBrandBrainPdf(
   brief: BriefProject,
@@ -1010,9 +1176,8 @@ export function exportBrandBrainPdf(
 }
 
 /**
- * Generates a client-ready visual PDF report matching the app's Dual Audit layout:
- * Artwork thumbnail, Dual Ring Gauges, Segment Clash alert, 5 Silent Selling progress bars,
- * 6 Visual Identity cards, 3 VP Tests verdict cards, and side-by-side Before->After revision kit.
+ * Generates a client-ready visual PDF report matching the app's Dual Audit layout
+ * with comfortable executive-report font sizes.
  */
 export function exportBrandAuditPdf(
   brief: BriefProject,

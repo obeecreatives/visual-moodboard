@@ -83,7 +83,7 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full border-t-2 border-red-600 bg-slate-900 text-slate-100 shadow-md">
+    <header className="shrink-0 z-40 w-full border-t-2 border-red-600 bg-slate-900 text-slate-100 shadow-md">
       <div className="flex h-14 items-center justify-between px-2.5 sm:px-4 md:px-5 gap-1.5 sm:gap-2">
         
         {/* Left Section: Brand & Sidebar Toggle */}

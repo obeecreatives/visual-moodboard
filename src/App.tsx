@@ -469,7 +469,7 @@ export default function App() {
   };
 
   return (
-    <div className={`min-h-screen ${theme === 'dark' ? 'dark bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'} flex flex-col`}>
+    <div className={`h-screen overflow-hidden ${theme === 'dark' ? 'dark bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'} flex flex-col`}>
       
       {/* Top Header matching obeecreatives screenshot */}
       <Header
@@ -494,10 +494,10 @@ export default function App() {
         activeTab={activeTab}
       />
 
-      {/* Main Body with Sidebar */}
-      <div className="flex flex-1 relative overflow-hidden">
+      {/* Main Body with Locked Sidebar + Independent Scrolling Content */}
+      <div className="flex flex-1 min-h-0 relative overflow-hidden">
         
-        {/* Left Sidebar (Desktop Sticky + Mobile Drawer) */}
+        {/* Left Sidebar (Desktop Locked Full-Height + Mobile Drawer) */}
         <Sidebar
           isCollapsed={isSidebarCollapsed}
           activeTab={activeTab}
@@ -513,7 +513,7 @@ export default function App() {
         />
 
         {/* Content Canvas */}
-        <main className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-5 md:p-6 pb-24 md:pb-8">
+        <main className="flex-1 min-w-0 min-h-0 overflow-y-auto p-3 sm:p-5 md:p-6 pb-24 md:pb-8">
           
           {/* Persistent 3-Tab Brand & Packaging Studio Bar */}
           {activeBrief && (activeTab === 'mood' || activeTab === 'mockup' || activeTab === 'dieline-studio') && (

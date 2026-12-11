@@ -403,6 +403,17 @@ export interface BrandAuditActionItem {
   done: boolean;
 }
 
+export interface VisualAuditAnnotation {
+  id: string;
+  pinNumber: number;
+  kind: 'fix' | 'keep';
+  priority: 'high' | 'medium' | 'low';
+  areaLabel: string;
+  instruction: string;
+  /** Normalized bounding box [ymin, xmin, ymax, xmax] in 0..1000 image coordinates */
+  box: [number, number, number, number];
+}
+
 export interface BrandAuditRecord {
   id: string;
   channel: BrandAuditChannel;
@@ -421,6 +432,7 @@ export interface BrandAuditRecord {
   segmentClashRecommendation?: string;
   vpTests?: ThreeVpTestsResult;
   copyRevisionKit?: CopyRevisionKit;
+  visualAnnotations?: VisualAuditAnnotation[];
   detectedColors: string[];
   strengths: string[];
   deviations: BrandAuditDeviation[];

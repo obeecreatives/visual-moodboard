@@ -67,7 +67,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'brand-audit' as ActiveTab,
-      label: 'AI Brand Audit',
+      label: 'Brand Audit',
       subtitle: 'Analisa visual & lintas kanal',
       icon: ScanSearch
     },
@@ -290,9 +290,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <>
-      {/* 1. Desktop & Large Tablet Sidebar (Sticky in Normal Flex Flow) */}
+      {/* 1. Desktop & Large Tablet Sidebar (Locked Full Height) */}
       <aside
-        className={`hidden md:flex flex-col sticky top-14 h-[calc(100vh-3.5rem)] flex-shrink-0 z-30 border-r border-slate-800 bg-slate-900 text-slate-300 transition-all duration-200 select-none ${
+        className={`hidden md:flex flex-col h-full overflow-hidden flex-shrink-0 z-30 border-r border-slate-800 bg-slate-900 text-slate-300 transition-all duration-200 select-none ${
           isCollapsed ? 'w-16' : 'w-64'
         }`}
       >

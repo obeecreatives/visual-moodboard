@@ -59,7 +59,7 @@ const SECTION_TABS: { key: BrainSectionKey; label: string }[] = [
   { key: 'audience', label: 'Audiens & Pasar' },
   { key: 'tone', label: 'Tone & Bahasa' },
   { key: 'visual', label: 'Panduan Visual' },
-  { key: 'ingest', label: 'Ekstrak AI & JSON' },
+  { key: 'ingest', label: 'Ekstrak Otomatis & JSON' },
 ];
 
 const PROFILE_MODES: { value: BrandProfileMode; label: string; desc: string }[] = [
@@ -473,7 +473,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
             : includeActiveBrief
               ? ('brief' as const)
               : ('notes' as const),
-        summary: ext.knowledgeSummary || ext.brandSummary || 'Diekstrak otomatis oleh AI.',
+        summary: ext.knowledgeSummary || ext.brandSummary || 'Diekstrak otomatis dari sumber acuan.',
         addedAt: new Date().toISOString(),
       };
 
@@ -645,7 +645,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
               Brand Brain — {brief.brandName}
             </h1>
             <p className={`text-xs sm:text-sm max-w-2xl ${mutedText}`}>
-              Pusat DNA merek, Value Proposition panel depan/belakang kemasan, dan panduan visual klien yang terhubung langsung ke Moodboard, Studio Kemasan, dan AI Brand Audit.
+              Pusat DNA merek, Value Proposition panel depan/belakang kemasan, dan panduan visual klien yang terhubung langsung ke Moodboard, Studio Kemasan, dan Brand Audit.
             </p>
           </div>
 
@@ -698,7 +698,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
               className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 transition whitespace-nowrap shrink-0"
             >
               <ScanSearch size={14} />
-              Mulai AI Brand Audit
+              Mulai Brand Audit
             </button>
           </div>
         </div>
@@ -841,7 +841,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
                 'coreValues',
                 'Nilai Inti (Core Values)',
                 'Contoh: Murni, Transparan, Ramah Lingkungan',
-                'Nilai ini digunakan AI untuk mengukur apakah nuansa visual & pesan terasa otentik.'
+                'Nilai ini digunakan untuk mengukur apakah nuansa visual & pesan terasa otentik.'
               )}
             </div>
           )}
@@ -1212,7 +1212,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
               <div>
                 <h2 className="text-base font-semibold">03. Target Audiens &amp; Konteks Pasar</h2>
                 <p className={`text-xs mt-0.5 ${mutedText}`}>
-                  Digunakan AI saat menilai apakah poster, kemasan, feed Instagram, atau halaman website relevan dengan audiens yang dituju.
+                  Digunakan saat menilai apakah poster, kemasan, feed Instagram, atau halaman website relevan dengan audiens yang dituju.
                 </p>
               </div>
 
@@ -1284,7 +1284,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
                   'avoidWords',
                   'Kata & Gaya Dilarang (Avoid Words)',
                   'Contoh: murahan, diskon gila, abal-abal, menyembuhkan penyakit',
-                  'AI Audit akan otomatis menandai pelanggaran jika kata ini muncul di materi.'
+                  'Brand Audit akan otomatis menandai pelanggaran jika kata ini muncul di materi.'
                 )}
               </div>
 
@@ -1406,7 +1406,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
 
                 {/* Official Logo Reference */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold">Logo Acuan Resmi (Pembanding Audit AI)</label>
+                  <label className="text-xs font-semibold">Logo Acuan Resmi (Pembanding Brand Audit)</label>
                   <div className={`flex items-center gap-3 rounded-lg border p-3 ${subtleSurface}`}>
                     <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-lg border border-slate-700/40 bg-slate-800/40 shrink-0">
                       {brain.logoReferenceUrl ? (
@@ -1422,7 +1422,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
                     </div>
                     <div className="flex-1 min-w-0 space-y-2">
                       <p className={`text-[11px] leading-snug ${mutedText}`}>
-                        Jika diunggah, AI akan membandingkan langsung penggunaan logo pada poster, kemasan, IG, dan website terhadap logo resmi ini.
+                        Jika diunggah, sistem akan membandingkan langsung penggunaan logo pada poster, kemasan, IG, dan website terhadap logo resmi ini.
                       </p>
                       <div className="flex flex-wrap gap-2">
                         <input
@@ -1489,17 +1489,17 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
           {activeSection === 'ingest' && (
             <div className="space-y-6">
               <div>
-                <h2 className="text-base font-semibold">06. Ekstrak Otomatis dengan AI &amp; Impor JSON</h2>
+                <h2 className="text-base font-semibold">06. Ekstrak Otomatis &amp; Impor JSON</h2>
                 <p className={`text-xs mt-0.5 ${mutedText}`}>
                   Ekstrak DNA Brand + Value Proposition panel depan/belakang kemasan langsung dari Brief aktif, website klien, PDF brandbook, atau screenshot pendukung — tanpa mengarang nomor izin.
                 </p>
               </div>
 
-              {/* AI Auto-Extract Form */}
+              {/* Auto-Extract Form */}
               <div className={`rounded-xl border p-4 space-y-4 ${subtleSurface}`}>
                 <div className="flex items-center gap-2">
                   <Sparkles size={16} className="text-red-500" />
-                  <h3 className="text-sm font-semibold">AI Auto-Extract Brand Brain &amp; Packaging VP</h3>
+                  <h3 className="text-sm font-semibold">Auto-Extract Brand Brain &amp; Packaging VP</h3>
                 </div>
 
                 {/* Include Active Brief Checkbox */}
@@ -1598,7 +1598,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
                   ) : (
                     <>
                       <Brain size={14} />
-                      Ekstrak Brand Brain &amp; Packaging VP dengan AI
+                      Ekstrak Brand Brain &amp; Packaging VP Otomatis
                     </>
                   )}
                 </button>
@@ -1768,7 +1768,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className={mutedText}>Riwayat Audit AI</span>
+              <span className={mutedText}>Riwayat Brand Audit</span>
               <span className="font-mono tabular-nums font-medium">{(brief.brandAudits || []).length} aset</span>
             </div>
           </div>
@@ -1795,7 +1795,7 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
               onClick={() => onSwitchTab('brand-audit')}
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-red-700 transition"
             >
-              <span>Uji Aset di AI Brand Audit</span>
+              <span>Uji Aset di Brand Audit</span>
               <ArrowRight size={14} />
             </button>
           </div>

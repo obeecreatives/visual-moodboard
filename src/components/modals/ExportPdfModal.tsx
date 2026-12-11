@@ -235,12 +235,12 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = ({
               </button>
             </div>
 
-            {/* Option 2: Visual AI Brand Audit Report PDF */}
+            {/* Option 2: Visual Brand Audit Report PDF */}
             <div className="rounded-2xl border border-emerald-500/40 bg-emerald-950/20 p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
                   <Sparkles size={14} className="text-emerald-400" />
-                  <span>Laporan Visual AI Brand Audit &amp; Silent Selling (.PDF)</span>
+                  <span>Laporan Visual Brand Audit &amp; Silent Selling (.PDF)</span>
                 </h4>
                 <span className="rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 text-[9px] font-bold">
                   {audits.length} Aset Diaudit
@@ -259,7 +259,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = ({
                 <span>
                   {audits.length > 0
                     ? `Unduh Laporan Visual Audit (${audits.length} Aset .PDF)`
-                    : 'Jalankan AI Brand Audit Dulu untuk Mengunduh'}
+                    : 'Jalankan Brand Audit Dulu untuk Mengunduh'}
                 </span>
               </button>
             </div>
@@ -276,7 +276,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
-                Menggabungkan Cover Brand, Brand Brain &amp; VP Kemasan, serta seluruh halaman Laporan Visual AI Brand Audit menjadi satu dokumen PDF siap kirim ke klien.
+                Menggabungkan Cover Brand, Brand Brain &amp; VP Kemasan, serta seluruh halaman Laporan Visual Brand Audit menjadi satu dokumen PDF siap kirim ke klien.
               </p>
               <button
                 onClick={handleExportClientPdf}

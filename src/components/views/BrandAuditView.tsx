@@ -6,6 +6,7 @@ import {
   BrandBrainProfile,
   BriefProject,
   CopyRevisionKit,
+  VisualAuditAnnotation,
   VpTestVerdict,
 } from '../../types';
 import {
@@ -18,6 +19,7 @@ import {
 import { createDefaultPackagingProject } from '../../utils/packagingDefaults';
 import { analyzeBrandAssetViaAi } from '../../services/brandAiService';
 import { exportBrandAuditPdf } from '../../utils/brandAuditPdf';
+import { AuditRevisionStudioPanel } from './AuditRevisionStudioPanel';
 import {
   AlertTriangle,
   ArrowRight,
@@ -301,11 +303,11 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
       });
 
       if (!response.audit) {
-        throw new Error('Respon analisa AI tidak lengkap.');
+        throw new Error('Respon analisa audit tidak lengkap.');
       }
 
       const compactThumb = uploadedAsset
-        ? await createCompactThumbnail(uploadedAsset.dataUrl, 360)
+        ? await createCompactThumbnail(uploadedAsset.dataUrl, 960)
         : null;
 
       const newRecord: BrandAuditRecord = {
@@ -326,6 +328,7 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
         segmentClashRecommendation: response.audit.segmentClashRecommendation,
         vpTests: response.audit.vpTests,
         copyRevisionKit: response.audit.copyRevisionKit,
+        visualAnnotations: response.audit.visualAnnotations || [],
         detectedColors: response.audit.detectedColors,
         strengths: response.audit.strengths,
         deviations: response.audit.deviations,
@@ -349,6 +352,13 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
     } finally {
       setIsAnalyzing(false);
     }
+  };
+
+  const handleUpdateAnnotations = (auditId: string, annotations: VisualAuditAnnotation[]) => {
+    const next = audits.map(record =>
+      record.id === auditId ? { ...record, visualAnnotations: annotations } : record
+    );
+    onUpdateBrief({ brandAudits: next });
   };
 
   const handleToggleActionDone = (auditId: string, actionId: string) => {
@@ -542,7 +552,7 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
               )}
             </div>
             <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight">
-              AI Brand Audit — Dual Scoring: Estetika Visual + Silent Selling
+              Brand Audit — Dual Scoring: Estetika Visual + Silent Selling
             </h1>
             <p className={`text-xs sm:text-sm max-w-3xl ${mutedText}`}>
               Uji desain logo, kemasan depan/belakang, Set Kemasan/poster lineup, hasil Photo Studio, feed IG, maupun website dengan 2 skor terpisah: Konsistensi Identitas Visual dan Kekuatan Value Proposition, lengkap dengan 3 Alat Uji VP &amp; Paket Copy Revisi.
@@ -874,7 +884,7 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
             ) : (
               <>
                 <ScanSearch size={15} />
-                Jalankan Dual Brand Audit dengan AI
+                Jalankan Dual Brand Audit
               </>
             )}
           </button>
@@ -1251,7 +1261,7 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
                         type="button"
                         onClick={() => {
                           exportBrandAuditPdf(brief, brandBrain, audits, selectedAudit);
-                          onNotify('Laporan PDF AI Brand Audit diunduh.');
+                          onNotify('Laporan PDF Brand Audit diunduh.');
                         }}
                         className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
                           isDark
@@ -1285,6 +1295,16 @@ export const BrandAuditView: React.FC<BrandAuditViewProps> = ({
                     </div>
                   </div>
                 )}
+
+                {/* Visual Redline Markup & Revision Prompt Studio */}
+                <AuditRevisionStudioPanel
+                  brief={brief}
+                  brandBrain={brandBrain}
+                  audit={selectedAudit}
+                  theme={theme}
+                  onUpdateAnnotations={handleUpdateAnnotations}
+                  onNotify={onNotify}
+                />
 
                 {/* Palette Comparison */}
                 {selectedAudit.detectedColors.length > 0 && (

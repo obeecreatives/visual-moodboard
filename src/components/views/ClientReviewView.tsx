@@ -305,7 +305,7 @@ export const ClientReviewView: React.FC<ClientReviewViewProps> = ({
                 <div className="flex items-center gap-2">
                   <MessageSquare size={17} className="text-amber-400" />
                   <h3 className="font-display text-sm font-bold text-white">
-                    Catatan Revisi AI Brand Audit (VP &amp; Silent Selling)
+                    Catatan Revisi Brand Audit (VP &amp; Silent Selling)
                   </h3>
                 </div>
                 <div className="flex items-center gap-2">

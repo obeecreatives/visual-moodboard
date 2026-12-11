@@ -3,6 +3,7 @@ import {
   BrandAuditRecord,
   BrandBrainProfile,
   BriefProject,
+  VisualAuditAnnotation,
 } from '../types';
 
 export interface ExtractBrandBrainRequest {
@@ -50,6 +51,24 @@ export interface AnalyzeBrandAssetResponse {
   error?: string;
 }
 
+export interface AnnotateBrandAssetRequest {
+  brandName: string;
+  assetTitle: string;
+  imageBase64: string;
+  imageMimeType: string;
+  executiveSummary?: string;
+  segmentClashRecommendation?: string;
+  copyRevisionKit?: BrandAuditRecord['copyRevisionKit'];
+  actionItems?: BrandAuditRecord['actionItems'];
+  strengths?: string[];
+}
+
+export interface AnnotateBrandAssetResponse {
+  ok: boolean;
+  annotations?: VisualAuditAnnotation[];
+  error?: string;
+}
+
 export async function checkAiServerHealth(): Promise<{ ok: boolean; aiConfigured: boolean }> {
   try {
     const res = await fetch('/api/health');
@@ -70,7 +89,7 @@ export async function extractBrandBrainViaAi(
   });
   const data = (await res.json()) as ExtractBrandBrainResponse;
   if (!res.ok || !data.ok) {
-    throw new Error(data.error || 'Gagal mengekstrak Brand Brain dengan AI.');
+    throw new Error(data.error || 'Gagal mengekstrak Brand Brain secara otomatis.');
   }
   return data;
 }
@@ -100,6 +119,21 @@ export async function analyzeBrandAssetViaAi(
   const data = (await res.json()) as AnalyzeBrandAssetResponse;
   if (!res.ok || !data.ok) {
     throw new Error(data.error || 'Gagal menjalankan analisa visual brand.');
+  }
+  return data;
+}
+
+export async function annotateBrandAssetViaAi(
+  payload: AnnotateBrandAssetRequest
+): Promise<AnnotateBrandAssetResponse> {
+  const res = await fetch('/api/brand-audit/annotate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = (await res.json()) as AnnotateBrandAssetResponse;
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || 'Gagal memetakan anotasi visual redline.');
   }
   return data;
 }
