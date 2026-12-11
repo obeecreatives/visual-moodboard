@@ -8,6 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const MODEL_ID = 'gemini-4-hydrogen';
+const FALLBACK_MODEL_ID = 'gemini-3.5-flash-lite';
 const ALLOWED_CHANNELS = new Set([
   'logo',
   'photo',
@@ -38,6 +39,166 @@ function getAiClient(): GoogleGenAI {
       },
     },
   });
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function extractErrorInfo(err: unknown): { code?: number; statusText: string; message: string } {
+  const errObj = err && typeof err === 'object' ? (err as Record<string, unknown>) : null;
+  let code: number | undefined =
+    typeof errObj?.status === 'number'
+      ? errObj.status
+      : typeof errObj?.code === 'number'
+        ? errObj.code
+        : undefined;
+  let statusText = typeof errObj?.status === 'string' ? errObj.status : '';
+  let message = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+
+  const trimmed = message.trim();
+  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+    try {
+      const parsed = JSON.parse(trimmed) as {
+        error?: { code?: number; status?: string; message?: string };
+        code?: number;
+        status?: string;
+        message?: string;
+      };
+      const inner = parsed.error || parsed;
+      if (typeof inner.code === 'number') code = inner.code;
+      if (typeof inner.status === 'string') statusText = inner.status;
+      if (typeof inner.message === 'string') message = inner.message;
+    } catch {
+      // Keep original message if not valid JSON
+    }
+  }
+
+  return { code, statusText, message };
+}
+
+function isTransientModelError(err: unknown): boolean {
+  const { code, statusText, message } = extractErrorInfo(err);
+  if (code === 429 || code === 500 || code === 502 || code === 503 || code === 504) {
+    return true;
+  }
+  const combined = `${statusText} ${message}`;
+  return /503|unavailable|high demand|overloaded|429|resource_exhausted|rate limit|quota|500|\binternal\b|502|504|etimedout|econnreset|fetch failed/i.test(
+    combined
+  );
+}
+
+type GenerateContentParams = Parameters<GoogleGenAI['models']['generateContent']>[0];
+type GenerateContentResult = Awaited<ReturnType<GoogleGenAI['models']['generateContent']>>;
+
+async function generateContentWithRetry(
+  ai: GoogleGenAI,
+  params: GenerateContentParams
+): Promise<GenerateContentResult> {
+  const primaryModel = params.model || MODEL_ID;
+  const attempts: Array<{ model: string; delayMs: number }> = [
+    { model: primaryModel, delayMs: 0 },
+    { model: primaryModel, delayMs: 1000 },
+  ];
+
+  if (FALLBACK_MODEL_ID && FALLBACK_MODEL_ID !== primaryModel) {
+    attempts.push(
+      { model: FALLBACK_MODEL_ID, delayMs: 1200 },
+      { model: FALLBACK_MODEL_ID, delayMs: 1800 }
+    );
+  }
+
+  let lastError: unknown;
+  let lastTransientError: unknown;
+
+  for (let i = 0; i < attempts.length; i += 1) {
+    const attempt = attempts[i];
+    if (attempt.delayMs > 0) {
+      await sleep(attempt.delayMs);
+    }
+
+    try {
+      return await ai.models.generateContent({
+        ...params,
+        model: attempt.model,
+      });
+    } catch (err: unknown) {
+      lastError = err;
+      if (isTransientModelError(err)) {
+        lastTransientError = err;
+        continue;
+      }
+      // If a fallback model rejects a feature after the primary model hit a transient 503,
+      // surface the original transient error so the user sees a clear busy-server message.
+      if (attempt.model !== primaryModel && lastTransientError) {
+        throw lastTransientError;
+      }
+      throw err;
+    }
+  }
+
+  throw lastTransientError || lastError;
+}
+
+function formatFriendlyServerError(
+  err: unknown,
+  fallbackMessage: string
+): { status: number; message: string } {
+  const { code, statusText, message } = extractErrorInfo(err);
+  const combined = `${statusText} ${message}`;
+
+  if (
+    code === 503 ||
+    /503|unavailable|high demand|overloaded/i.test(combined)
+  ) {
+    return {
+      status: 503,
+      message:
+        'Server analisa sedang mengalami lonjakan trafik sementara. Sistem sudah mencoba ulang otomatis namun antrean masih padat — silakan tunggu beberapa detik lalu coba lagi.',
+    };
+  }
+
+  if (
+    code === 429 ||
+    /429|resource_exhausted|rate limit|quota/i.test(combined)
+  ) {
+    return {
+      status: 429,
+      message:
+        'Batas permintaan sementara sedang tercapai. Tunggu beberapa saat lalu coba jalankan ulang.',
+    };
+  }
+
+  if (
+    code === 500 ||
+    code === 502 ||
+    code === 504 ||
+    /500|\binternal\b|502|504|etimedout|econnreset|fetch failed/i.test(combined)
+  ) {
+    return {
+      status: 503,
+      message:
+        'Koneksi ke layanan pemrosesan sedang terganggu sementara. Silakan coba beberapa saat lagi.',
+    };
+  }
+
+  if (
+    code === 401 ||
+    code === 403 ||
+    /api[_ ]?key|unauthorized|permission_denied|belum dikonfigurasi/i.test(combined)
+  ) {
+    return {
+      status: 500,
+      message: 'Konfigurasi layanan server belum aktif. Periksa pengaturan server lalu coba lagi.',
+    };
+  }
+
+  const rawOriginal = err instanceof Error ? err.message.trim() : '';
+  if (!rawOriginal || rawOriginal.startsWith('{') || rawOriginal.includes('"error"')) {
+    return { status: 500, message: fallbackMessage };
+  }
+
+  return { status: 400, message: rawOriginal };
 }
 
 function isPrivateOrBlockedHost(hostname: string): boolean {
@@ -206,7 +367,7 @@ async function startServer() {
       // Step 1 (optional): Gather website context via Gemini urlContext tool
       let websiteContextSummary = '';
       if (validatedUrl) {
-        const webResp = await ai.models.generateContent({
+        const webResp = await generateContentWithRetry(ai, {
           model: MODEL_ID,
           contents: [
             `Pelajari halaman website berikut secara menyeluruh untuk menyusun Brand Brain dan Value Proposition kemasan klien "${brandName}": ${validatedUrl}`,
@@ -262,7 +423,7 @@ async function startServer() {
           .join('\n'),
       });
 
-      const response = await ai.models.generateContent({
+      const response = await generateContentWithRetry(ai, {
         model: MODEL_ID,
         contents: [{ role: 'user', parts }],
         config: {
@@ -369,8 +530,8 @@ async function startServer() {
         },
       });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Gagal mengekstrak Brand Brain.';
-      res.status(400).json({ ok: false, error: message });
+      const { status, message } = formatFriendlyServerError(err, 'Gagal mengekstrak Brand Brain.');
+      res.status(status).json({ ok: false, error: message });
     }
   });
 
@@ -423,7 +584,7 @@ async function startServer() {
       // Step 1 (optional): Inspect live website via urlContext when URL is provided
       let liveWebsiteReport = '';
       if (validatedUrl) {
-        const webResp = await ai.models.generateContent({
+        const webResp = await generateContentWithRetry(ai, {
           model: MODEL_ID,
           contents: [
             `Lakukan inspeksi halaman website ini untuk keperluan audit konsistensi brand & silent selling "${brandName}": ${validatedUrl}`,
@@ -623,7 +784,7 @@ async function startServer() {
         required: ['before', 'after'],
       };
 
-      const response = await ai.models.generateContent({
+      const response = await generateContentWithRetry(ai, {
         model: MODEL_ID,
         contents: [{ role: 'user', parts }],
         config: {
@@ -881,8 +1042,11 @@ async function startServer() {
         },
       });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Gagal menjalankan analisa visual brand.';
-      res.status(400).json({ ok: false, error: message });
+      const { status, message } = formatFriendlyServerError(
+        err,
+        'Gagal menjalankan analisa visual brand.'
+      );
+      res.status(status).json({ ok: false, error: message });
     }
   });
 
@@ -926,7 +1090,7 @@ async function startServer() {
         : '';
 
       const ai = getAiClient();
-      const response = await ai.models.generateContent({
+      const response = await generateContentWithRetry(ai, {
         model: MODEL_ID,
         contents: [
           {
@@ -1014,8 +1178,11 @@ async function startServer() {
 
       res.json({ ok: true, annotations: finalAnnotations });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Gagal memetakan anotasi visual redline.';
-      res.status(400).json({ ok: false, error: message });
+      const { status, message } = formatFriendlyServerError(
+        err,
+        'Gagal memetakan anotasi visual redline.'
+      );
+      res.status(status).json({ ok: false, error: message });
     }
   });
 
