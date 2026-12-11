@@ -48,8 +48,13 @@ function parseRequestBody(rawBody: unknown): Record<string, unknown> {
   return {};
 }
 
+function getEnvVar(name: string): string {
+  const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+  return proc?.env?.[name] || '';
+}
+
 function getSanitizedApiKey(): string {
-  const raw = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
+  const raw = getEnvVar('GEMINI_API_KEY') || getEnvVar('GOOGLE_API_KEY') || '';
   const cleaned = raw.trim().replace(/^["']+|["']+$/g, '').trim();
   if (!cleaned || cleaned === 'MY_GEMINI_API_KEY') return '';
   return cleaned;

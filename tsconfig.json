@@ -3,7 +3,6 @@
     "target": "ES2022",
     "experimentalDecorators": true,
     "module": "ESNext",
-    "types": ["vite/client", "vite-plugin-pwa/client", "node"],
     "lib": [
       "ES2022",
       "DOM",
