@@ -108,20 +108,31 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
   const [newListInputs, setNewListInputs] = useState<Record<string, string>>({});
   const [newColorHex, setNewColorHex] = useState('#2F3B25');
 
-  // AI Auto-Extract state
+  // Auto-Extract state (2 dedicated upload slots: PDF strategy doc + up to 3 visual reference images)
   const [extractUrl, setExtractUrl] = useState(brain.websiteUrl || '');
   const [extractText, setExtractText] = useState('');
   const [includeActiveBrief, setIncludeActiveBrief] = useState(true);
-  const [extractFile, setExtractFile] = useState<{
+  const [extractPdf, setExtractPdf] = useState<{
     name: string;
     base64: string;
-    mimeType: string;
+    sizeBytes: number;
   } | null>(null);
+  const [extractVisuals, setExtractVisuals] = useState<
+    Array<{
+      id: string;
+      name: string;
+      base64: string;
+      mimeType: string;
+      previewUrl: string;
+      sizeBytes: number;
+    }>
+  >([]);
   const [isExtracting, setIsExtracting] = useState(false);
   const [extractError, setExtractError] = useState<string | null>(null);
 
   const logoInputRef = useRef<HTMLInputElement>(null);
-  const extractFileInputRef = useRef<HTMLInputElement>(null);
+  const extractPdfInputRef = useRef<HTMLInputElement>(null);
+  const extractVisualsInputRef = useRef<HTMLInputElement>(null);
   const jsonImportRef = useRef<HTMLInputElement>(null);
 
   const updateBrain = (patch: Partial<BrandBrainProfile>) => {
@@ -393,31 +404,95 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
     }
   };
 
-  const handleExtractFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const formatFileSize = (bytes: number) => {
+    if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  };
+
+  const totalExtractBytes = useMemo(() => {
+    const pdfBytes = extractPdf?.sizeBytes || 0;
+    const visualsBytes = extractVisuals.reduce((sum, img) => sum + img.sizeBytes, 0);
+    return pdfBytes + visualsBytes;
+  }, [extractPdf, extractVisuals]);
+
+  const handleExtractPdfSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setExtractError(null);
     try {
-      if (file.type === 'application/pdf') {
-        if (file.size > 9 * 1024 * 1024) {
-          setExtractError('Ukuran file PDF maksimal 9 MB.');
-          return;
+      const isPdf =
+        file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      if (!isPdf) {
+        setExtractError('Slot Dokumen Strategi khusus menerima file berformat PDF.');
+        return;
+      }
+      if (file.size > 3.2 * 1024 * 1024) {
+        setExtractError(
+          'Ukuran file PDF melebihi batas aman server (maksimal 3,2 MB). Kompres PDF Anda terlebih dahulu agar berjalan lancar di Vercel.'
+        );
+        return;
+      }
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Gagal membaca file PDF.'));
+        reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+        reader.readAsDataURL(file);
+      });
+      setExtractPdf({ name: file.name, base64, sizeBytes: file.size });
+    } catch (err: unknown) {
+      setExtractError(err instanceof Error ? err.message : 'Gagal membaca dokumen PDF.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleExtractVisualsSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = Array.from(e.target.files || []);
+    if (selectedFiles.length === 0) return;
+    setExtractError(null);
+
+    const remainingSlots = Math.max(0, 3 - extractVisuals.length);
+    if (remainingSlots === 0) {
+      setExtractError('Maksimal 3 gambar referensi visual yang dapat dilampirkan sekaligus.');
+      e.target.value = '';
+      return;
+    }
+
+    const toProcess = selectedFiles.slice(0, remainingSlots);
+    const added: Array<{
+      id: string;
+      name: string;
+      base64: string;
+      mimeType: string;
+      previewUrl: string;
+      sizeBytes: number;
+    }> = [];
+
+    try {
+      for (const file of toProcess) {
+        if (!file.type.startsWith('image/')) {
+          setExtractError('Slot Referensi Visual hanya mendukung gambar PNG, JPG, atau WEBP.');
+          continue;
         }
-        const base64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onerror = () => reject(new Error('Gagal membaca file PDF.'));
-          reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
-          reader.readAsDataURL(file);
+        const compressed = await compressImageFile(file, 1280, 0.82);
+        const estimatedBytes = Math.round((compressed.base64.length * 3) / 4);
+        added.push({
+          id: `vis_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          name: file.name,
+          base64: compressed.base64,
+          mimeType: compressed.mimeType,
+          previewUrl: compressed.dataUrl,
+          sizeBytes: estimatedBytes,
         });
-        setExtractFile({ name: file.name, base64, mimeType: 'application/pdf' });
-      } else if (file.type.startsWith('image/')) {
-        const compressed = await compressImageFile(file, 1280, 0.85);
-        setExtractFile({ name: file.name, base64: compressed.base64, mimeType: compressed.mimeType });
-      } else {
-        setExtractError('Format yang didukung: PDF, PNG, JPG, atau WEBP.');
+      }
+      if (added.length > 0) {
+        setExtractVisuals(prev => [...prev, ...added].slice(0, 3));
+      }
+      if (selectedFiles.length > remainingSlots) {
+        setExtractError('Hanya 3 gambar pertama yang dilampirkan (batas maksimal 3 gambar referensi visual).');
       }
     } catch (err: unknown) {
-      setExtractError(err instanceof Error ? err.message : 'Gagal membaca lampiran.');
+      setExtractError(err instanceof Error ? err.message : 'Gagal memproses gambar referensi visual.');
     } finally {
       e.target.value = '';
     }
@@ -425,8 +500,11 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
 
   const handleRunAiExtract = async () => {
     setExtractError(null);
-    if (!includeActiveBrief && !extractUrl.trim() && !extractText.trim() && !extractFile) {
-      setExtractError('Aktifkan Brief klien atau masukkan minimal satu sumber (URL website, teks, atau PDF/gambar).');
+    const hasFiles = Boolean(extractPdf || extractVisuals.length > 0);
+    if (!includeActiveBrief && !extractUrl.trim() && !extractText.trim() && !hasFiles) {
+      setExtractError(
+        'Aktifkan Brief klien atau masukkan minimal satu sumber (URL website, teks, dokumen PDF, atau gambar visual).'
+      );
       return;
     }
 
@@ -448,8 +526,21 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
               packagingSpec: brief.packagingSpec,
             }
           : undefined,
-        fileBase64: extractFile?.base64,
-        fileMimeType: extractFile?.mimeType,
+        pdfFile: extractPdf
+          ? {
+              name: extractPdf.name,
+              base64: extractPdf.base64,
+              mimeType: 'application/pdf',
+            }
+          : undefined,
+        visualFiles:
+          extractVisuals.length > 0
+            ? extractVisuals.map(v => ({
+                name: v.name,
+                base64: v.base64,
+                mimeType: v.mimeType,
+              }))
+            : undefined,
       });
 
       const ext = res.extracted;
@@ -463,10 +554,18 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
             .slice(0, 6)
         : [];
 
+      const docTitleParts: string[] = [];
+      if (extractPdf) docTitleParts.push(extractPdf.name);
+      if (extractVisuals.length === 1) docTitleParts.push(extractVisuals[0].name);
+      else if (extractVisuals.length > 1) docTitleParts.push(`${extractVisuals.length} Gambar Referensi Visual`);
+
       const docEntry = {
         id: `doc_${Date.now()}`,
-        title: extractFile?.name || extractUrl.trim() || (includeActiveBrief ? `Brief ${brief.briefNumber}` : 'Catatan Brand Manual'),
-        sourceType: extractFile
+        title:
+          docTitleParts.join(' + ') ||
+          extractUrl.trim() ||
+          (includeActiveBrief ? `Brief ${brief.briefNumber}` : 'Catatan Brand Manual'),
+        sourceType: hasFiles
           ? ('brandbook' as const)
           : extractUrl.trim()
             ? ('website' as const)
@@ -509,7 +608,8 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
         knowledgeDocs: [docEntry, ...brain.knowledgeDocs].slice(0, 12),
       });
 
-      setExtractFile(null);
+      setExtractPdf(null);
+      setExtractVisuals([]);
       setExtractText('');
       onNotify('Brand Brain & Packaging Value Proposition berhasil diekstrak!');
       setActiveSection('packaging-vp');
@@ -1529,43 +1629,182 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold">Unggah Brandbook PDF / Screenshot Kemasan / Foto Produk (Opsional)</label>
-                  <input
-                    ref={extractFileInputRef}
-                    type="file"
-                    accept="application/pdf,image/png,image/jpeg,image/webp"
-                    onChange={handleExtractFileSelect}
-                    className="hidden"
-                  />
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => extractFileInputRef.current?.click()}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition ${
-                        isDark
-                          ? 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
-                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Upload size={14} />
-                      Pilih PDF / Gambar
-                    </button>
-                    {extractFile && (
-                      <div className="flex items-center gap-2 text-xs">
-                        <FileText size={14} className="text-red-500" />
-                        <span className="truncate max-w-[220px]">{extractFile.name}</span>
+                {/* 2-Slot Combined Upload Area: PDF Strategy + Visual References */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {/* Slot 1: PDF Strategy / Brandbook */}
+                  <div
+                    className={`rounded-xl border p-3.5 space-y-2.5 ${
+                      isDark ? 'border-slate-700/80 bg-slate-900/60' : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-1.5 text-xs font-semibold">
+                          <FileText size={14} className="text-red-500 shrink-0" />
+                          <span>1. Dokumen Strategi / Brandbook (PDF)</span>
+                        </div>
+                        <p className={`text-[11px] mt-0.5 leading-relaxed ${mutedText}`}>
+                          Profil usaha, USP, segmen SKU, harga, legalitas &amp; tone bahasa (opsional, maks. 3,2 MB).
+                        </p>
+                      </div>
+                    </div>
+
+                    <input
+                      ref={extractPdfInputRef}
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      onChange={handleExtractPdfSelect}
+                      className="hidden"
+                    />
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => extractPdfInputRef.current?.click()}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                          isDark
+                            ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+                            : 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Upload size={13} />
+                        {extractPdf ? 'Ganti File PDF' : 'Pilih File PDF'}
+                      </button>
+                    </div>
+
+                    {extractPdf && (
+                      <div
+                        className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs ${
+                          isDark
+                            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+                            : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FileText size={14} className="text-emerald-500 shrink-0" />
+                          <div className="min-w-0">
+                            <div className="truncate font-medium">{extractPdf.name}</div>
+                            <div className="text-[10px] opacity-80">{formatFileSize(extractPdf.sizeBytes)}</div>
+                          </div>
+                        </div>
                         <button
                           type="button"
-                          onClick={() => setExtractFile(null)}
-                          className={`hover:text-red-500 ${mutedText}`}
+                          onClick={() => setExtractPdf(null)}
+                          className="rounded p-1 hover:text-red-500 shrink-0"
+                          title="Hapus file PDF"
                         >
                           <Trash2 size={13} />
                         </button>
                       </div>
                     )}
                   </div>
+
+                  {/* Slot 2: Visual References (PNG / JPG / WEBP, up to 3) */}
+                  <div
+                    className={`rounded-xl border p-3.5 space-y-2.5 ${
+                      isDark ? 'border-slate-700/80 bg-slate-900/60' : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-1.5 text-xs font-semibold">
+                          <ImageIcon size={14} className="text-red-500 shrink-0" />
+                          <span>2. Referensi Visual Nyata (PNG / JPG)</span>
+                        </div>
+                        <p className={`text-[11px] mt-0.5 leading-relaxed ${mutedText}`}>
+                          Poster, kemasan, atau screenshot feed IG untuk baca warna HEX, tipografi &amp; mood foto (maks. 3 gambar).
+                        </p>
+                      </div>
+                    </div>
+
+                    <input
+                      ref={extractVisualsInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      multiple
+                      onChange={handleExtractVisualsSelect}
+                      className="hidden"
+                    />
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={extractVisuals.length >= 3}
+                        onClick={() => extractVisualsInputRef.current?.click()}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition disabled:opacity-45 disabled:cursor-not-allowed ${
+                          isDark
+                            ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+                            : 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Upload size={13} />
+                        {extractVisuals.length > 0
+                          ? `Tambah Gambar (${extractVisuals.length}/3)`
+                          : 'Pilih Gambar Visual'}
+                      </button>
+                    </div>
+
+                    {extractVisuals.length > 0 && (
+                      <div className="grid grid-cols-3 gap-2 pt-0.5">
+                        {extractVisuals.map(img => (
+                          <div
+                            key={img.id}
+                            className={`relative group rounded-lg border overflow-hidden ${
+                              isDark ? 'border-slate-700 bg-slate-950' : 'border-slate-200 bg-slate-100'
+                            }`}
+                          >
+                            <img
+                              src={img.previewUrl}
+                              alt={img.name}
+                              className="h-16 w-full object-cover"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExtractVisuals(prev => prev.filter(item => item.id !== img.id))
+                              }
+                              className="absolute top-1 right-1 rounded-md bg-black/75 p-1 text-white hover:bg-red-600 transition"
+                              title={`Hapus ${img.name}`}
+                            >
+                              <Trash2 size={11} />
+                            </button>
+                            <div className="px-1.5 py-1 text-[10px] truncate opacity-85">
+                              {formatFileSize(img.sizeBytes)}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
+
+                {(extractPdf || extractVisuals.length > 0) && (
+                  <div
+                    className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[11px] ${
+                      totalExtractBytes > 3.1 * 1024 * 1024
+                        ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                        : isDark
+                          ? 'border-slate-700/80 bg-slate-900/70 text-slate-300'
+                          : 'border-slate-200 bg-slate-50 text-slate-600'
+                    }`}
+                  >
+                    <span>
+                      Lampiran siap diekstrak:{' '}
+                      <strong>
+                        {[
+                          extractPdf ? '1 PDF Strategi' : '',
+                          extractVisuals.length > 0 ? `${extractVisuals.length} Gambar Visual` : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' + ')}
+                      </strong>
+                    </span>
+                    <span className="tabular-nums">
+                      Estimasi total: <strong>{formatFileSize(totalExtractBytes)}</strong>
+                      {totalExtractBytes > 3.1 * 1024 * 1024 ? ' (mendekati batas server)' : ' (aman)'}
+                    </span>
+                  </div>
+                )}
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold">Tempel Profil Usaha / Catatan Wawancara / Daftar Harga SKU (Opsional)</label>

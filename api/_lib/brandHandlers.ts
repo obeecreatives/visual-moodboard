@@ -384,7 +384,72 @@ export async function handleExtractBrandBrain(req: ApiRequest, res: ApiResponse)
         ? (body.briefContext as Record<string, unknown>)
         : null;
 
-    const attachment = validateBase64Attachment(body.fileBase64, body.fileMimeType, 'dokumen/gambar');
+    const rawPdfFile =
+      body.pdfFile && typeof body.pdfFile === 'object'
+        ? (body.pdfFile as Record<string, unknown>)
+        : null;
+    const pdfAttachment = rawPdfFile
+      ? validateBase64Attachment(rawPdfFile.base64, rawPdfFile.mimeType, 'dokumen PDF')
+      : null;
+    if (pdfAttachment && pdfAttachment.mimeType !== 'application/pdf') {
+      res.status(400).json({
+        ok: false,
+        error: 'Slot dokumen strategi hanya menerima file berformat PDF.',
+      });
+      return;
+    }
+    const pdfName =
+      rawPdfFile && typeof rawPdfFile.name === 'string'
+        ? rawPdfFile.name.trim().slice(0, 120)
+        : '';
+
+    const rawVisualFiles = Array.isArray(body.visualFiles) ? body.visualFiles.slice(0, 3) : [];
+    const visualAttachments: Array<{ data: string; mimeType: string; name: string }> = [];
+    for (let i = 0; i < rawVisualFiles.length; i += 1) {
+      const item = rawVisualFiles[i];
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as Record<string, unknown>;
+      const validated = validateBase64Attachment(
+        rec.base64,
+        rec.mimeType,
+        `gambar referensi visual #${i + 1}`
+      );
+      if (validated) {
+        if (!validated.mimeType.startsWith('image/')) {
+          res.status(400).json({
+            ok: false,
+            error: `Slot referensi visual #${i + 1} hanya menerima gambar PNG, JPG, atau WEBP.`,
+          });
+          return;
+        }
+        visualAttachments.push({
+          ...validated,
+          name: typeof rec.name === 'string' ? rec.name.trim().slice(0, 120) : '',
+        });
+      }
+    }
+
+    // Legacy single-file compatibility fallback
+    const legacyAttachment =
+      !pdfAttachment && visualAttachments.length === 0
+        ? validateBase64Attachment(body.fileBase64, body.fileMimeType, 'dokumen/gambar')
+        : null;
+
+    const totalBase64Chars =
+      (pdfAttachment?.data.length || 0) +
+      visualAttachments.reduce((sum, item) => sum + item.data.length, 0) +
+      (legacyAttachment?.data.length || 0);
+    if (totalBase64Chars > MAX_BASE64_LENGTH * 1.3) {
+      res.status(413).json({
+        ok: false,
+        error: 'Total ukuran seluruh lampiran terlalu besar. Perkecil ukuran PDF atau kurangi jumlah gambar lalu coba lagi.',
+      });
+      return;
+    }
+
+    const hasAnyAttachment = Boolean(
+      pdfAttachment || visualAttachments.length > 0 || legacyAttachment
+    );
 
     let validatedUrl = '';
     if (rawWebsiteUrl) {
@@ -425,11 +490,11 @@ export async function handleExtractBrandBrain(req: ApiRequest, res: ApiResponse)
           .join('\n')
       : '';
 
-    if (!rawText && !validatedUrl && !attachment && !briefContextSummary) {
+    if (!rawText && !validatedUrl && !hasAnyAttachment && !briefContextSummary) {
       res.status(400).json({
         ok: false,
         error:
-          'Masukkan minimal satu sumber: Brief aktif, URL website, teks profil/catatan, atau file gambar/PDF.',
+          'Masukkan minimal satu sumber: Brief aktif, URL website, teks profil/catatan, dokumen PDF, atau gambar referensi visual.',
       });
       return;
     }
@@ -454,14 +519,49 @@ export async function handleExtractBrandBrain(req: ApiRequest, res: ApiResponse)
 
     // Step 2: Structured Brand Brain + Packaging & Visual Value Proposition extraction
     const parts: Part[] = [];
-    if (attachment) {
+    if (pdfAttachment) {
+      parts.push({
+        text: `SUMBER 1 — DOKUMEN BRANDBOOK / PROFIL USAHA (PDF${pdfName ? `: ${pdfName}` : ''}). Gunakan dokumen ini sebagai acuan utama untuk profil merek, USP, nilai inti, target audiens, pemisahan segmen SKU, daftar harga, nomor izin resmi (BPOM/P-IRT/Halal), cara pakai terukur, dan tone of voice:`,
+      });
       parts.push({
         inlineData: {
-          data: attachment.data,
-          mimeType: attachment.mimeType,
+          data: pdfAttachment.data,
+          mimeType: pdfAttachment.mimeType,
         },
       });
     }
+
+    visualAttachments.forEach((img, idx) => {
+      parts.push({
+        text: `SUMBER VISUAL ${idx + 1} — REFERENSI VISUAL NYATA (POSTER / KEMASAN / SCREENSHOT FEED${img.name ? `: ${img.name}` : ''}). Gunakan gambar ini sebagai acuan utama untuk mengekstrak 4–5 kode warna HEX dominan aktual, tipografi display & body, gaya fotografi/pencahayaan, proporsi logo, dan aturan gaya visual nyata di lapangan:`,
+      });
+      parts.push({
+        inlineData: {
+          data: img.data,
+          mimeType: img.mimeType,
+        },
+      });
+    });
+
+    if (legacyAttachment) {
+      parts.push({
+        inlineData: {
+          data: legacyAttachment.data,
+          mimeType: legacyAttachment.mimeType,
+        },
+      });
+    }
+
+    const attachmentStrategyNote =
+      pdfAttachment && visualAttachments.length > 0
+        ? `\n=== INTEGRASI MULTI-SUMBER (PDF + ${visualAttachments.length} GAMBAR VISUAL) ===\nGabungkan kedua sumber secara saling melengkapi: ambil strategi merek, USP, target pasar, segmen SKU, harga, legalitas, dan tone of voice terutama dari DOKUMEN PDF; ambil palet warna HEX aktual, karakter tipografi display/body, gaya fotografi/pencahayaan, dan aturan gaya visual terutama dari GAMBAR REFERENSI VISUAL NYATA. Jika ada perbedaan antara panduan lama di PDF dan tampilan visual terbaru pada gambar, utamakan fakta visual terbaru untuk palet warna & arah foto lalu catat perbedaannya di knowledgeSummary.`
+        : pdfAttachment
+          ? '\n=== LAMPIRAN DOKUMEN PDF ===\nEkstrak strategi, profil usaha, varian SKU, legalitas, tone of voice, serta elemen visual yang tercantum pada dokumen PDF di atas.'
+          : visualAttachments.length > 0
+            ? `\n=== LAMPIRAN ${visualAttachments.length} GAMBAR REFERENSI VISUAL ===\nEkstrak palet warna HEX dominan aktual, tipografi, arah fotografi/pencahayaan, karakter logo, gaya visual, serta teks/klaim produk yang tampak langsung pada gambar di atas.`
+            : legacyAttachment
+              ? '\n=== LAMPIRAN VISUAL / DOKUMEN ===\nAnalisis juga elemen visual, warna HEX dominan, tipografi, gaya foto, logo, serta teks kemasan/poster dari lampiran di atas.'
+              : '';
 
     parts.push({
       text: [
@@ -475,9 +575,7 @@ export async function handleExtractBrandBrain(req: ApiRequest, res: ApiResponse)
         briefContextSummary ? `\n=== DATA BRIEF & LEGALITAS PROYEK ===\n${briefContextSummary}` : '',
         websiteContextSummary ? `\n=== HASIL ANALISA WEBSITE ===\n${websiteContextSummary}` : '',
         rawText ? `\n=== TEKS / CATATAN BRANDBOOK ===\n${rawText}` : '',
-        attachment
-          ? '\n=== LAMPIRAN VISUAL / DOKUMEN ===\nAnalisis juga elemen visual, warna HEX dominan, tipografi, gaya foto, logo, serta teks kemasan/poster dari lampiran di atas.'
-          : '',
+        attachmentStrategyNote,
         '',
         'ATURAN KETAT EKSTRAKSI PACKAGING & VISUAL VALUE PROPOSITION:',
         '1. Pemisahan Target Segmen Kemasan (1 Varian/Kemasan = 1 Fokus Pembeli):',
@@ -491,7 +589,7 @@ export async function handleExtractBrandBrain(req: ApiRequest, res: ApiResponse)
         '   - measuredUsageSteps: poin cara pakai/saji TERUKUR dengan takaran pasti (mis. "Campurkan 1 sdm (15 ml) ke 200 ml air hangat/dingin", bukan instruksi kabur "campurkan sedikit"). Jika takaran klien belum jelas, beri tanda "[Wajib Verifikasi Klien]".',
         '   - ethicsDisclaimer: wajib mencegah overclaim medis ("obat", "menyembuhkan penyakit") khusus produk F&B/herbal/kesehatan, serta memberi panduan aman konsumsi/perawatan.',
         '   - verificationFlags: daftarkan semua data penting yang belum diberikan klien dengan akhiran "[Wajib Verifikasi Klien]".',
-        '4. Warna: berikan 4–5 kode HEX valid 6 digit (mis. #2F3B25).',
+        '4. Warna: berikan 4–5 kode HEX valid 6 digit (mis. #2F3B25) yang benar-benar sesuai identitas warna nyata pada gambar/dokumen brand.',
       ]
         .filter(Boolean)
         .join('\n'),

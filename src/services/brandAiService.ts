@@ -22,6 +22,16 @@ export interface ExtractBrandBrainRequest {
   };
   fileBase64?: string;
   fileMimeType?: string;
+  pdfFile?: {
+    name?: string;
+    base64: string;
+    mimeType: 'application/pdf';
+  };
+  visualFiles?: Array<{
+    name?: string;
+    base64: string;
+    mimeType: string;
+  }>;
 }
 
 export interface ExtractBrandBrainResponse {
@@ -197,20 +207,43 @@ export async function checkAiServerHealth(): Promise<{ ok: boolean; aiConfigured
 export async function extractBrandBrainViaAi(
   payload: ExtractBrandBrainRequest
 ): Promise<ExtractBrandBrainResponse> {
-  const optimizedFile = await optimizeImageBase64ForUpload(
+  const optimizedLegacyFile = await optimizeImageBase64ForUpload(
     payload.fileBase64,
     payload.fileMimeType,
     1600
   );
 
+  const optimizedVisuals = payload.visualFiles && payload.visualFiles.length > 0
+    ? await Promise.all(
+        payload.visualFiles.slice(0, 3).map(async item => {
+          const opt = await optimizeImageBase64ForUpload(item.base64, item.mimeType, 1280);
+          return {
+            name: item.name,
+            base64: opt.base64 || item.base64,
+            mimeType: opt.mimeType || item.mimeType,
+          };
+        })
+      )
+    : undefined;
+
+  const bodyJson = JSON.stringify({
+    ...payload,
+    fileBase64: optimizedLegacyFile.base64,
+    fileMimeType: optimizedLegacyFile.mimeType,
+    pdfFile: payload.pdfFile,
+    visualFiles: optimizedVisuals,
+  });
+
+  if (bodyJson.length > 4_300_000) {
+    throw new Error(
+      'Total ukuran file PDF dan gambar gabungan melebihi batas pengiriman server (±3,2 MB). Kompres file PDF atau kurangi jumlah gambar lalu coba lagi.'
+    );
+  }
+
   const res = await fetch('/api/brand-brain/extract', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      ...payload,
-      fileBase64: optimizedFile.base64,
-      fileMimeType: optimizedFile.mimeType,
-    }),
+    body: bodyJson,
   });
 
   return parseApiJsonResponse<ExtractBrandBrainResponse>(
