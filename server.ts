@@ -7,6 +7,9 @@ import {
   handleAnnotateBrandAudit,
   handleExtractBrandBrain,
   handleHealth,
+  handleQuickAuditAnalyze,
+  handleQuickAuditConfig,
+  handleQuickAuditVerify,
 } from './api/_lib/brandHandlers.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -26,6 +29,15 @@ async function startServer() {
   );
   app.post('/api/brand-audit/annotate', (req: Request, res: Response) =>
     handleAnnotateBrandAudit(req, res)
+  );
+  app.get('/api/quick-audit/config', (req: Request, res: Response) =>
+    handleQuickAuditConfig(req, res)
+  );
+  app.post('/api/quick-audit/verify', (req: Request, res: Response) =>
+    handleQuickAuditVerify(req, res)
+  );
+  app.post('/api/quick-audit/analyze', (req: Request, res: Response) =>
+    handleQuickAuditAnalyze(req, res)
   );
 
   // Mount Vite middleware in development, or static dist in production

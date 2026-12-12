@@ -3,6 +3,8 @@ import { GoogleGenAI, Type, type Part } from '@google/genai';
 export interface ApiRequest {
   method?: string;
   body?: unknown;
+  headers?: Record<string, string | string[] | undefined>;
+  socket?: { remoteAddress?: string };
 }
 
 export interface ApiResponse {
@@ -1354,6 +1356,619 @@ export async function handleAnnotateBrandAudit(req: ApiRequest, res: ApiResponse
     const { status, message } = formatFriendlyServerError(
       err,
       'Gagal memetakan anotasi visual redline.'
+    );
+    res.status(status).json({ ok: false, error: message });
+  }
+}
+
+// ============================================================================
+// 4. QUICK AUDIT TERBATAS (/coba) — Public Follower Access Gate & Dual Audit
+// ============================================================================
+
+const QUICK_AUDIT_ALLOWED_CHANNELS = new Set(['packaging', 'poster', 'instagram-feed']);
+const QUICK_AUDIT_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 hours
+const VERIFY_THROTTLE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const MAX_VERIFY_FAILURES_PER_WINDOW = 12;
+
+interface RateEntry {
+  count: number;
+  resetAt: number;
+}
+
+const quickAuditUsageByIp = new Map<string, RateEntry>();
+const quickAuditVerifyFailByIp = new Map<string, RateEntry>();
+
+function constantTimeEqual(a: string, b: string): boolean {
+  const len = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < len; i += 1) {
+    const ca = i < a.length ? a.charCodeAt(i) : 0;
+    const cb = i < b.length ? b.charCodeAt(i) : 0;
+    diff |= ca ^ cb;
+  }
+  return diff === 0;
+}
+
+function getClientIp(req: ApiRequest): string {
+  const rawForwarded = req.headers?.['x-forwarded-for'] || req.headers?.['X-Forwarded-For'];
+  const firstForwarded = Array.isArray(rawForwarded)
+    ? rawForwarded[0]
+    : typeof rawForwarded === 'string'
+      ? rawForwarded.split(',')[0]
+      : '';
+  const realIp = req.headers?.['x-real-ip'] || req.headers?.['X-Real-Ip'];
+  const realIpStr = Array.isArray(realIp) ? realIp[0] : typeof realIp === 'string' ? realIp : '';
+  const remote = req.socket?.remoteAddress || '';
+  const picked = (firstForwarded || realIpStr || remote || 'unknown').trim().slice(0, 80);
+  return picked || 'unknown';
+}
+
+function pruneMapIfNeeded(map: Map<string, RateEntry>, now: number): void {
+  if (map.size < 1500) return;
+  for (const [key, entry] of map.entries()) {
+    if (entry.resetAt <= now) {
+      map.delete(key);
+    }
+  }
+  if (map.size >= 2000) {
+    map.clear();
+  }
+}
+
+function getQuickAuditRuntimeConfig() {
+  const rawCodes = getEnvVar('QUICK_AUDIT_ACCESS_CODE').trim();
+  const upperRaw = rawCodes.toUpperCase();
+  const isExplicitlyClosed =
+    upperRaw === 'CLOSED' || upperRaw === 'OFF' || upperRaw === 'DISABLED' || upperRaw === '0';
+
+  const activeCodes = isExplicitlyClosed
+    ? []
+    : (rawCodes || 'OBEE-B1')
+        .split(',')
+        .map(c => c.trim().replace(/^["']+|["']+$/g, '').toUpperCase())
+        .filter(Boolean);
+
+  const batchLabel =
+    getEnvVar('QUICK_AUDIT_BATCH_LABEL').trim().slice(0, 80) ||
+    'Batch 1 · Akses Terbatas Followers';
+
+  const parsedMax = Number(getEnvVar('QUICK_AUDIT_MAX_ATTEMPTS').trim());
+  const maxAttempts =
+    Number.isFinite(parsedMax) && parsedMax >= 1 ? Math.min(5, Math.round(parsedMax)) : 2;
+
+  const rawWa = getEnvVar('QUICK_AUDIT_WHATSAPP').trim();
+  const whatsappNumber = rawWa.replace(/[^\d]/g, '').slice(0, 18);
+
+  const rawIg = getEnvVar('QUICK_AUDIT_INSTAGRAM').trim().replace(/^@+/, '');
+  const instagramHandle =
+    rawIg.replace(/[^a-zA-Z0-9._]/g, '').slice(0, 40) || 'obeecreatives';
+
+  return {
+    enabled: !isExplicitlyClosed && activeCodes.length > 0,
+    activeCodes,
+    batchLabel,
+    maxAttempts,
+    whatsappNumber,
+    instagramHandle,
+  };
+}
+
+function isValidQuickAuditCode(inputCode: string, activeCodes: string[]): boolean {
+  const normalized = inputCode.trim().toUpperCase();
+  if (!normalized || normalized.length > 64) return false;
+  let matched = false;
+  for (const code of activeCodes) {
+    if (constantTimeEqual(normalized, code)) {
+      matched = true;
+    }
+  }
+  return matched;
+}
+
+function getIpUsageCount(ipKey: string, now: number): number {
+  const entry = quickAuditUsageByIp.get(ipKey);
+  if (!entry || entry.resetAt <= now) {
+    if (entry) quickAuditUsageByIp.delete(ipKey);
+    return 0;
+  }
+  return entry.count;
+}
+
+function incrementIpUsage(ipKey: string, now: number): number {
+  pruneMapIfNeeded(quickAuditUsageByIp, now);
+  const existing = quickAuditUsageByIp.get(ipKey);
+  if (!existing || existing.resetAt <= now) {
+    quickAuditUsageByIp.set(ipKey, { count: 1, resetAt: now + QUICK_AUDIT_WINDOW_MS });
+    return 1;
+  }
+  existing.count += 1;
+  return existing.count;
+}
+
+// 4a. Public Quick Audit Config (never exposes access codes)
+export async function handleQuickAuditConfig(req: ApiRequest, res: ApiResponse): Promise<void> {
+  const cfg = getQuickAuditRuntimeConfig();
+  const now = Date.now();
+  const ip = getClientIp(req);
+  const usedCount = getIpUsageCount(ip, now);
+  const remainingAttempts = Math.max(0, cfg.maxAttempts - usedCount);
+
+  res.status(200).json({
+    ok: true,
+    enabled: cfg.enabled,
+    batchLabel: cfg.batchLabel,
+    maxAttempts: cfg.maxAttempts,
+    remainingAttempts,
+    whatsappNumber: cfg.whatsappNumber,
+    instagramHandle: cfg.instagramHandle,
+    serviceReady: Boolean(getSanitizedApiKey()),
+  });
+}
+
+// 4b. Verify Quick Audit Access Code
+export async function handleQuickAuditVerify(req: ApiRequest, res: ApiResponse): Promise<void> {
+  const cfg = getQuickAuditRuntimeConfig();
+  if (!cfg.enabled) {
+    res.status(403).json({
+      ok: false,
+      closed: true,
+      error:
+        'Kuota akses batch saat ini sudah penuh. Silakan daftar antrean batch berikutnya melalui WhatsApp atau DM Instagram kami.',
+    });
+    return;
+  }
+
+  const now = Date.now();
+  const ip = getClientIp(req);
+  const failEntry = quickAuditVerifyFailByIp.get(ip);
+  if (failEntry && failEntry.resetAt > now && failEntry.count >= MAX_VERIFY_FAILURES_PER_WINDOW) {
+    res.status(429).json({
+      ok: false,
+      error: 'Terlalu banyak percobaan kode yang salah. Tunggu beberapa menit lalu coba lagi.',
+    });
+    return;
+  }
+
+  const body = parseRequestBody(req.body);
+  const accessCode = typeof body.accessCode === 'string' ? body.accessCode.trim() : '';
+  if (!accessCode) {
+    res.status(400).json({
+      ok: false,
+      error: 'Masukkan kode akses yang Anda terima melalui DM Instagram.',
+    });
+    return;
+  }
+
+  if (!isValidQuickAuditCode(accessCode, cfg.activeCodes)) {
+    pruneMapIfNeeded(quickAuditVerifyFailByIp, now);
+    if (!failEntry || failEntry.resetAt <= now) {
+      quickAuditVerifyFailByIp.set(ip, { count: 1, resetAt: now + VERIFY_THROTTLE_WINDOW_MS });
+    } else {
+      failEntry.count += 1;
+    }
+    res.status(401).json({
+      ok: false,
+      error: 'Kode akses tidak cocok atau sudah tidak berlaku. Periksa kembali kode dari DM Instagram Anda.',
+    });
+    return;
+  }
+
+  quickAuditVerifyFailByIp.delete(ip);
+  const usedCount = getIpUsageCount(ip, now);
+  const remainingAttempts = Math.max(0, cfg.maxAttempts - usedCount);
+
+  res.status(200).json({
+    ok: true,
+    batchLabel: cfg.batchLabel,
+    maxAttempts: cfg.maxAttempts,
+    remainingAttempts,
+  });
+}
+
+// 4c. Standalone Public Quick Audit (No Full Brand Brain PDF Required)
+export async function handleQuickAuditAnalyze(req: ApiRequest, res: ApiResponse): Promise<void> {
+  try {
+    const cfg = getQuickAuditRuntimeConfig();
+    if (!cfg.enabled) {
+      res.status(403).json({
+        ok: false,
+        closed: true,
+        error:
+          'Kuota akses batch saat ini sudah penuh. Silakan hubungi WhatsApp atau DM Instagram kami untuk antrean batch berikutnya.',
+      });
+      return;
+    }
+
+    const body = parseRequestBody(req.body);
+    const accessCode = typeof body.accessCode === 'string' ? body.accessCode.trim() : '';
+    if (!isValidQuickAuditCode(accessCode, cfg.activeCodes)) {
+      res.status(401).json({
+        ok: false,
+        error: 'Kode akses tidak valid. Masukkan ulang kode akses dari DM Instagram Anda.',
+      });
+      return;
+    }
+
+    const now = Date.now();
+    const ip = getClientIp(req);
+    const usedCount = getIpUsageCount(ip, now);
+    if (usedCount >= cfg.maxAttempts) {
+      res.status(429).json({
+        ok: false,
+        quotaExceeded: true,
+        remainingAttempts: 0,
+        maxAttempts: cfg.maxAttempts,
+        error: `Kuota percobaan gratis Anda (${cfg.maxAttempts}x audit) untuk batch ini sudah terpakai. Hubungi kami via WhatsApp untuk audit lengkap berbasis Brand Brain.`,
+      });
+      return;
+    }
+
+    const channel = typeof body.channel === 'string' ? body.channel.trim() : 'packaging';
+    if (!QUICK_AUDIT_ALLOWED_CHANNELS.has(channel)) {
+      res.status(400).json({
+        ok: false,
+        error: 'Pilih jenis materi: Kemasan & Mockup, Poster Promo, atau Konten Instagram.',
+      });
+      return;
+    }
+
+    const productName =
+      typeof body.productName === 'string' ? body.productName.trim().slice(0, 120) : '';
+    if (!productName) {
+      res.status(400).json({
+        ok: false,
+        error: 'Masukkan nama produk atau merek Anda terlebih dahulu.',
+      });
+      return;
+    }
+
+    const targetAudience =
+      typeof body.targetAudience === 'string' ? body.targetAudience.trim().slice(0, 260) : '';
+    const keyBenefit =
+      typeof body.keyBenefit === 'string' ? body.keyBenefit.trim().slice(0, 400) : '';
+
+    const assetAttachment = validateBase64Attachment(
+      body.imageBase64,
+      body.imageMimeType,
+      'gambar kemasan/poster'
+    );
+    if (!assetAttachment || !assetAttachment.mimeType.startsWith('image/')) {
+      res.status(400).json({
+        ok: false,
+        error: 'Unggah 1 foto kemasan, poster, atau konten berformat PNG, JPG, atau WEBP.',
+      });
+      return;
+    }
+
+    const ai = getAiClient();
+
+    const parts: Part[] = [
+      {
+        text: `MATERI DESAIN YANG DIAUDIT — Kanal: ${channel} | Produk/Brand: "${productName}":`,
+      },
+      {
+        inlineData: {
+          data: assetAttachment.data,
+          mimeType: assetAttachment.mimeType,
+        },
+      },
+      {
+        text: [
+          'Kamu adalah Principal Brand Auditor, Packaging Strategist, & Silent Selling Creative Director senior dari studio desain profesional.',
+          'Konteks: ini adalah QUICK AUDIT publik (pemilik brand belum melampirkan dokumen Brand Brain lengkap). Nilailah desain secara tajam, adil, objektif, dan sangat operasional berdasarkan bukti nyata yang terlihat pada gambar serta konteks singkat berikut:',
+          '',
+          `Nama Produk / Brand: ${productName}`,
+          `Kanal Materi: ${channel}`,
+          `Fokus Kanal: ${CHANNEL_GUIDANCE[channel] || CHANNEL_GUIDANCE.packaging}`,
+          targetAudience ? `Target Pembeli: ${targetAudience}` : 'Target Pembeli: (Simpulkan dari tampilan visual produk)',
+          keyBenefit ? `Keunggulan / Info Utama dari Pemilik Brand: ${keyBenefit}` : '',
+          '',
+          'ATURAN PENILAIAN DUAL SCORING (WAJIB DIPATUHI):',
+          'A. SKOR 1 — ESTETIKA & IDENTITAS VISUAL (visualConsistencyScore: 0-100):',
+          '   Nilai 6 dimensi kualitas & kohesi visual desain ini (dimensions):',
+          '   - "color": Harmoni & Kontras Palet Warna',
+          '   - "typography": Tipografi & Hierarki Baca',
+          '   - "visual-style": Gaya Visual, Fotografi & Mood',
+          '   - "identity": Kejelasan Logo & Daya Ingat Merek',
+          '   - "tone-copy": Gaya Bahasa & Kejelasan Pesan',
+          '   - "audience": Kecocokan dengan Target Pembeli',
+          '',
+          'B. SKOR 2 — VALUE PROPOSITION & SILENT SELLING (silentSellingScore: 0-100):',
+          '   Nilai 5 parameter daya jual tanpa pramuniaga (silentSellingDimensions):',
+          '   1. key "hook-3s" ("Hook 3 Detik Pertama"): Apakah mata langsung menangkap alasan memilih produk ini dalam 3 detik, atau hanya memajang nama brand & slogan klise?',
+          '   2. key "segment-clash" ("Fokus Segmen & Lineup SKU"): Apakah desain fokus pada 1 segmen pembeli yang jelas, atau mencampur segmen yang saling bertabrakan (mis. ritel estetik dicampur grosir/curah)? Set segmentClashDetected = true jika terjadi tabrakan segmen.',
+          '   3. key "rational-value" ("Nilai Rasional, Harga & Anchoring"): Cek kejelasan varian/isi bersih, alasan harga/nilai ekonomis, atau anchoring yang membantu pembeli cepat mengambil keputusan.',
+          '   4. key "trust-ethics" ("Trust Signals & Kepatuhan Etika"): Cek bukti kepercayaan konkret (izin edar BPOM/P-IRT/Halal, komposisi, bukti bahan di visual) dan pastikan bebas klaim berlebihan/medis terlarang. Jika klaim masih abstrak ("Legalitas Lengkap" tanpa nomor), sorot untuk diperbaiki.',
+          '   5. key "cta-mobile" ("CTA & Keterbacaan Mobile/Rak"): Cek keterbacaan teks penting pada layar ponsel atau jarak rak 1–2 meter, serta kejelasan jalur pembelian bila materi berupa poster/konten.',
+          '',
+          'C. AUTO-CHECK "3 ALAT UJI VALUE PROPOSITION" (vpTests — vonis wajib: "LOLOS", "SETENGAH LOLOS", atau "BELUM LOLOS"):',
+          '   1. soWhat — Uji "Lalu Kenapa?" (So What?)',
+          '   2. provable — Uji "Bisa Dibantah?"',
+          '   3. competitorCopyable — Uji "Bisa Ditiru Pesaing?" (LOLOS = khas & sulit disalin kompetitor; BELUM LOLOS = generik/mudah ditiru).',
+          '',
+          'D. PAKET REVISI TEKS DESAIN (copyRevisionKit — Before -> After TANPA HARUS FOTO ULANG):',
+          '   Berikan pasangan before dan after siap pakai untuk: frontHeadline (3-6 kata tajam), proofSubheadline, priceVariantLabel, trustSignals (JANGAN mengarang nomor izin BPOM/Halal/harga; tulis "[Wajib Verifikasi Brand]" jika tidak terlihat di gambar), dan footerCta.',
+          '',
+          'E. PETA ANOTASI VISUAL REDLINE (visualAnnotations — WAJIB):',
+          '   Petakan 3–5 kotak area yang PERLU DIPERBAIKI (kind: "fix") dan 1–2 kotak area yang SUDAH BAGUS & DIPERTAHANKAN (kind: "keep") pada koordinat [ymin, xmin, ymax, xmax] skala 0–1000.',
+          '',
+          'F. KETENTUAN BAHASA & FORMAT:',
+          '   - Bahasa Indonesia lugas, objektif, konstruktif, dan mudah dipahami pemilik UMKM/desainer.',
+          '   - DILARANG menyebut kata "AI" dalam isi laporan.',
+          '   - detectedColors: 4–5 HEX 6-digit dominan dari gambar.',
+          '   - actionItems: 4–5 langkah revisi prioritas yang langsung bisa dikerjakan.',
+        ]
+          .filter(Boolean)
+          .join('\n'),
+      },
+    ];
+
+    const vpTestSchema = {
+      type: Type.OBJECT,
+      properties: {
+        verdict: {
+          type: Type.STRING,
+          enum: ['LOLOS', 'SETENGAH LOLOS', 'BELUM LOLOS'],
+        },
+        reason: { type: Type.STRING },
+      },
+      required: ['verdict', 'reason'],
+    };
+
+    const beforeAfterSchema = {
+      type: Type.OBJECT,
+      properties: {
+        before: { type: Type.STRING },
+        after: { type: Type.STRING },
+      },
+      required: ['before', 'after'],
+    };
+
+    const response = await generateContentWithRetry(ai, {
+      model: MODEL_ID,
+      contents: [{ role: 'user', parts }],
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            visualConsistencyScore: { type: Type.NUMBER },
+            silentSellingScore: { type: Type.NUMBER },
+            overallScore: { type: Type.NUMBER },
+            verdict: {
+              type: Type.STRING,
+              enum: ['on-brand', 'needs-adjustment', 'off-brand'],
+            },
+            executiveSummary: { type: Type.STRING },
+            dimensions: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  key: {
+                    type: Type.STRING,
+                    enum: ['color', 'typography', 'visual-style', 'identity', 'tone-copy', 'audience'],
+                  },
+                  label: { type: Type.STRING },
+                  score: { type: Type.NUMBER },
+                  note: { type: Type.STRING },
+                },
+                required: ['key', 'label', 'score', 'note'],
+              },
+            },
+            silentSellingDimensions: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  key: {
+                    type: Type.STRING,
+                    enum: ['hook-3s', 'segment-clash', 'rational-value', 'trust-ethics', 'cta-mobile'],
+                  },
+                  label: { type: Type.STRING },
+                  score: { type: Type.NUMBER },
+                  note: { type: Type.STRING },
+                },
+                required: ['key', 'label', 'score', 'note'],
+              },
+            },
+            segmentClashDetected: { type: Type.BOOLEAN },
+            segmentClashRecommendation: { type: Type.STRING },
+            vpTests: {
+              type: Type.OBJECT,
+              properties: {
+                soWhat: vpTestSchema,
+                provable: vpTestSchema,
+                competitorCopyable: vpTestSchema,
+              },
+              required: ['soWhat', 'provable', 'competitorCopyable'],
+            },
+            copyRevisionKit: {
+              type: Type.OBJECT,
+              properties: {
+                frontHeadline: beforeAfterSchema,
+                proofSubheadline: beforeAfterSchema,
+                priceVariantLabel: beforeAfterSchema,
+                trustSignals: beforeAfterSchema,
+                footerCta: beforeAfterSchema,
+              },
+              required: [
+                'frontHeadline',
+                'proofSubheadline',
+                'priceVariantLabel',
+                'trustSignals',
+                'footerCta',
+              ],
+            },
+            detectedColors: { type: Type.ARRAY, items: { type: Type.STRING } },
+            strengths: { type: Type.ARRAY, items: { type: Type.STRING } },
+            deviations: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  severity: { type: Type.STRING, enum: ['high', 'medium', 'low'] },
+                  area: { type: Type.STRING },
+                  issue: { type: Type.STRING },
+                  evidence: { type: Type.STRING },
+                },
+                required: ['severity', 'area', 'issue', 'evidence'],
+              },
+            },
+            actionItems: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  title: { type: Type.STRING },
+                  detail: { type: Type.STRING },
+                  priority: { type: Type.STRING, enum: ['high', 'medium', 'low'] },
+                },
+                required: ['title', 'detail', 'priority'],
+              },
+            },
+            visualAnnotations: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  kind: { type: Type.STRING, enum: ['fix', 'keep'] },
+                  priority: { type: Type.STRING, enum: ['high', 'medium', 'low'] },
+                  areaLabel: { type: Type.STRING },
+                  instruction: { type: Type.STRING },
+                  box: { type: Type.ARRAY, items: { type: Type.NUMBER } },
+                },
+                required: ['kind', 'priority', 'areaLabel', 'instruction', 'box'],
+              },
+            },
+          },
+          required: [
+            'visualConsistencyScore',
+            'silentSellingScore',
+            'overallScore',
+            'verdict',
+            'executiveSummary',
+            'dimensions',
+            'silentSellingDimensions',
+            'segmentClashDetected',
+            'segmentClashRecommendation',
+            'vpTests',
+            'copyRevisionKit',
+            'detectedColors',
+            'strengths',
+            'deviations',
+            'actionItems',
+            'visualAnnotations',
+          ],
+        },
+      },
+    });
+
+    const rawJson = (response.text || '').trim();
+    if (!rawJson) {
+      throw new Error('Sistem tidak mengembalikan hasil audit.');
+    }
+
+    const parsed = JSON.parse(rawJson) as Record<string, unknown>;
+    const visualConsistencyScore = clampScore(parsed.visualConsistencyScore ?? parsed.overallScore);
+    const silentSellingScore = clampScore(parsed.silentSellingScore ?? parsed.overallScore);
+    const overallScore = Math.round((visualConsistencyScore + silentSellingScore) / 2);
+    const verdict =
+      overallScore >= 80 ? 'on-brand' : overallScore >= 60 ? 'needs-adjustment' : 'off-brand';
+
+    const rawDimensions = Array.isArray(parsed.dimensions) ? parsed.dimensions : [];
+    const normalizedDimensions = rawDimensions.map((d: Record<string, unknown>) => ({
+      key: String(d.key || 'visual-style'),
+      label: String(d.label || 'Dimensi'),
+      score: clampScore(d.score),
+      note: String(d.note || ''),
+    }));
+
+    const rawSilentDims = Array.isArray(parsed.silentSellingDimensions)
+      ? parsed.silentSellingDimensions
+      : [];
+    const normalizedSilentDims = rawSilentDims.map((d: Record<string, unknown>) => ({
+      key: String(d.key || 'hook-3s'),
+      label: String(d.label || 'Silent Selling'),
+      score: clampScore(d.score),
+      note: String(d.note || ''),
+    }));
+
+    const rawActions = Array.isArray(parsed.actionItems) ? parsed.actionItems : [];
+    const normalizedActions = rawActions.map((a: Record<string, unknown>, idx: number) => ({
+      id: `qact_${Date.now()}_${idx}`,
+      title: String(a.title || 'Perbaikan Visual'),
+      detail: String(a.detail || ''),
+      priority: a.priority === 'high' || a.priority === 'low' ? a.priority : 'medium',
+      done: false,
+    }));
+
+    const rawColors = Array.isArray(parsed.detectedColors) ? parsed.detectedColors : [];
+    const normalizedColors = rawColors
+      .map(String)
+      .map(c => c.trim())
+      .filter(c => /^#?[0-9a-fA-F]{6}$/.test(c))
+      .map(c => (c.startsWith('#') ? c.toUpperCase() : `#${c.toUpperCase()}`))
+      .slice(0, 6);
+
+    const rawAnns = Array.isArray(parsed.visualAnnotations) ? parsed.visualAnnotations : [];
+    const sanitizedAnns = rawAnns
+      .map((item: Record<string, unknown>, idx: number) => {
+        const rawBox = Array.isArray(item.box) ? item.box.map(Number) : [];
+        if (rawBox.length < 4 || rawBox.some(v => !Number.isFinite(v))) return null;
+        const clampCoord = (n: number) => Math.max(0, Math.min(1000, Math.round(n)));
+        let [ymin, xmin, ymax, xmax] = rawBox.slice(0, 4).map(clampCoord);
+        if (ymax < ymin) [ymin, ymax] = [ymax, ymin];
+        if (xmax < xmin) [xmin, xmax] = [xmax, xmin];
+        if (ymax - ymin < 35) ymax = Math.min(1000, ymin + 45);
+        if (xmax - xmin < 35) xmax = Math.min(1000, xmin + 45);
+        return {
+          id: `qann_${Date.now()}_${idx}`,
+          pinNumber: idx + 1,
+          kind: item.kind === 'keep' ? 'keep' : 'fix',
+          priority: item.priority === 'high' || item.priority === 'low' ? item.priority : 'medium',
+          areaLabel: String(item.areaLabel || 'Area Revisi').slice(0, 60),
+          instruction: String(item.instruction || ''),
+          box: [ymin, xmin, ymax, xmax] as [number, number, number, number],
+        };
+      })
+      .filter(Boolean);
+    sanitizedAnns.sort((a, b) => (a!.kind === b!.kind ? 0 : a!.kind === 'fix' ? -1 : 1));
+    const normalizedAnnotations = sanitizedAnns
+      .slice(0, 7)
+      .map((it, idx) => ({ ...it!, pinNumber: idx + 1 }));
+
+    const nextUsed = incrementIpUsage(ip, now);
+    const remainingAttempts = Math.max(0, cfg.maxAttempts - nextUsed);
+
+    res.status(200).json({
+      ok: true,
+      remainingAttempts,
+      maxAttempts: cfg.maxAttempts,
+      audit: {
+        overallScore,
+        visualConsistencyScore,
+        silentSellingScore,
+        verdict,
+        executiveSummary: String(parsed.executiveSummary || ''),
+        dimensions: normalizedDimensions,
+        silentSellingDimensions: normalizedSilentDims,
+        segmentClashDetected: Boolean(parsed.segmentClashDetected),
+        segmentClashRecommendation: String(parsed.segmentClashRecommendation || ''),
+        vpTests: parsed.vpTests || undefined,
+        copyRevisionKit: parsed.copyRevisionKit || undefined,
+        visualAnnotations: normalizedAnnotations,
+        detectedColors: normalizedColors,
+        strengths: Array.isArray(parsed.strengths) ? parsed.strengths.map(String) : [],
+        deviations: Array.isArray(parsed.deviations) ? parsed.deviations : [],
+        avoidWordsDetected: [],
+        actionItems: normalizedActions,
+      },
+    });
+  } catch (err: unknown) {
+    const { status, message } = formatFriendlyServerError(
+      err,
+      'Gagal menjalankan Quick Audit pada desain ini.'
     );
     res.status(status).json({ ok: false, error: message });
   }

@@ -14,6 +14,8 @@ import {
   Printer,
   Brain,
   ScanSearch,
+  ExternalLink,
+  Copy,
   X
 } from 'lucide-react';
 import { ActiveTab, Role } from '../../types';
@@ -31,6 +33,8 @@ interface SidebarProps {
   userRole: Role;
   isMobileOpen?: boolean;
   onCloseMobile?: () => void;
+  onPreviewQuickAudit?: () => void;
+  onCopyQuickAuditLink?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -44,7 +48,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isGasConnected,
   userRole,
   isMobileOpen = false,
-  onCloseMobile
+  onCloseMobile,
+  onPreviewQuickAudit,
+  onCopyQuickAuditLink
 }) => {
   const menuItems = [
     {
@@ -215,6 +221,60 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </div>
               )}
             </button>
+          </div>
+        )}
+
+        {/* Public Quick Audit (/coba) Shortcut for Instagram DM Campaign */}
+        {(onPreviewQuickAudit || onCopyQuickAuditLink) && (
+          <div className="pt-3">
+            {(!isCollapsed || isMobileView) ? (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 space-y-2">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    Link Publik IG (/coba)
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {onPreviewQuickAudit && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onPreviewQuickAudit();
+                        if (isMobileView && onCloseMobile) onCloseMobile();
+                      }}
+                      className="flex items-center justify-center gap-1.5 rounded-lg bg-slate-800 px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-700 transition-colors"
+                    >
+                      <ExternalLink size={12} />
+                      <span>Pratinjau</span>
+                    </button>
+                  )}
+                  {onCopyQuickAuditLink && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onCopyQuickAuditLink();
+                        if (isMobileView && onCloseMobile) onCloseMobile();
+                      }}
+                      className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-800 transition-colors"
+                    >
+                      <Copy size={12} />
+                      <span>Salin Link</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              onPreviewQuickAudit && (
+                <button
+                  type="button"
+                  onClick={onPreviewQuickAudit}
+                  title="Pratinjau Halaman Quick Audit (/coba)"
+                  className="flex w-full items-center justify-center rounded-xl px-3 py-2.5 text-slate-300 hover:bg-slate-800 hover:text-white transition"
+                >
+                  <ExternalLink size={17} className="text-slate-400" />
+                </button>
+              )
+            )}
           </div>
         )}
 

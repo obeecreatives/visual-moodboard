@@ -310,3 +310,105 @@ export async function annotateBrandAssetViaAi(
     'Gagal memetakan anotasi visual redline.'
   );
 }
+
+// ============================================================================
+// Quick Audit Terbatas (/coba) Client Helpers
+// ============================================================================
+
+export interface QuickAuditPublicConfig {
+  ok: boolean;
+  enabled: boolean;
+  batchLabel: string;
+  maxAttempts: number;
+  remainingAttempts: number;
+  whatsappNumber: string;
+  instagramHandle: string;
+  serviceReady: boolean;
+}
+
+export interface QuickAuditVerifyResponse {
+  ok: boolean;
+  closed?: boolean;
+  batchLabel?: string;
+  maxAttempts?: number;
+  remainingAttempts?: number;
+  error?: string;
+}
+
+export interface QuickAuditAnalyzeRequest {
+  accessCode: string;
+  channel: 'packaging' | 'poster' | 'instagram-feed';
+  productName: string;
+  targetAudience?: string;
+  keyBenefit?: string;
+  imageBase64: string;
+  imageMimeType: string;
+}
+
+export interface QuickAuditAnalyzeResponse {
+  ok: boolean;
+  closed?: boolean;
+  quotaExceeded?: boolean;
+  remainingAttempts?: number;
+  maxAttempts?: number;
+  audit?: Omit<BrandAuditRecord, 'id' | 'channel' | 'assetTitle' | 'assetPreviewUrl' | 'analyzedAt'>;
+  error?: string;
+}
+
+export async function fetchQuickAuditConfig(): Promise<QuickAuditPublicConfig> {
+  const res = await fetch('/api/quick-audit/config', { cache: 'no-store' });
+  return parseApiJsonResponse<QuickAuditPublicConfig>(
+    res,
+    'Gagal memuat status halaman Quick Audit.'
+  );
+}
+
+export async function verifyQuickAuditCode(accessCode: string): Promise<QuickAuditVerifyResponse> {
+  const res = await fetch('/api/quick-audit/verify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accessCode: accessCode.trim() }),
+  });
+  return parseApiJsonResponse<QuickAuditVerifyResponse>(
+    res,
+    'Kode akses tidak valid.'
+  );
+}
+
+export async function runQuickAuditAnalysis(
+  payload: QuickAuditAnalyzeRequest
+): Promise<QuickAuditAnalyzeResponse> {
+  const optimized = await optimizeImageBase64ForUpload(
+    payload.imageBase64,
+    payload.imageMimeType,
+    1400
+  );
+
+  const bodyJson = JSON.stringify({
+    accessCode: payload.accessCode.trim(),
+    channel: payload.channel,
+    productName: payload.productName.trim(),
+    targetAudience: payload.targetAudience?.trim() || '',
+    keyBenefit: payload.keyBenefit?.trim() || '',
+    imageBase64: optimized.base64 || payload.imageBase64,
+    imageMimeType: optimized.mimeType || payload.imageMimeType,
+  });
+
+  if (bodyJson.length > 4_300_000) {
+    throw new Error(
+      'Ukuran gambar terlalu besar untuk dikirim ke server. Pilih gambar di bawah 3 MB lalu coba lagi.'
+    );
+  }
+
+  const res = await fetch('/api/quick-audit/analyze', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: bodyJson,
+  });
+
+  return parseApiJsonResponse<QuickAuditAnalyzeResponse>(
+    res,
+    'Gagal menjalankan Quick Audit pada desain Anda.'
+  );
+}
+

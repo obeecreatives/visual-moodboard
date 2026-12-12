@@ -36,6 +36,7 @@ import { PhotoStudioView } from './components/views/PhotoStudioView';
 import { ClientReviewView } from './components/views/ClientReviewView';
 import { BrandBrainView } from './components/views/BrandBrainView';
 import { BrandAuditView } from './components/views/BrandAuditView';
+import { QuickAuditPublicPage } from './components/views/QuickAuditPublicPage';
 import { StudioWorkspaceBar } from './components/packaging/StudioWorkspaceBar';
 import { GasCenterModal } from './components/modals/GasCenterModal';
 import { UserManagementModal } from './components/modals/UserManagementModal';
@@ -48,10 +49,58 @@ import {
   Box, 
   Check,
   Printer,
-  Menu
+  Menu,
+  ArrowLeft
 } from 'lucide-react';
 
+function isPublicQuickAuditLocation(): boolean {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  if (path === '/coba' || path === '/demo' || path === '/quick-audit') {
+    return true;
+  }
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('mode') === 'coba';
+  } catch {
+    return false;
+  }
+}
+
 export default function App() {
+  const [isPublicRoute, setIsPublicRoute] = useState<boolean>(() => isPublicQuickAuditLocation());
+  const [previewFromWorkspace, setPreviewFromWorkspace] = useState<boolean>(false);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setIsPublicRoute(isPublicQuickAuditLocation());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  if (isPublicRoute || previewFromWorkspace) {
+    return (
+      <>
+        <QuickAuditPublicPage />
+        {previewFromWorkspace && !isPublicRoute && (
+          <button
+            type="button"
+            onClick={() => setPreviewFromWorkspace(false)}
+            className="fixed bottom-4 left-4 z-50 inline-flex items-center gap-1.5 rounded-lg bg-slate-900/95 px-3.5 py-2 text-xs font-semibold text-white shadow-lg border border-slate-700 hover:bg-slate-800 transition-colors"
+          >
+            <ArrowLeft size={14} />
+            <span>Kembali ke Workspace Studio</span>
+          </button>
+        )}
+      </>
+    );
+  }
+
+  return <WorkspaceApp onPreviewQuickAudit={() => setPreviewFromWorkspace(true)} />;
+}
+
+function WorkspaceApp({ onPreviewQuickAudit }: { onPreviewQuickAudit: () => void }) {
   // Theme state (Dark mode default matching obeecreatives Workspace OS)
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     try {
@@ -509,6 +558,18 @@ export default function App() {
           userRole={activeUser.role}
           isMobileOpen={isMobileSidebarOpen}
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
+          onPreviewQuickAudit={onPreviewQuickAudit}
+          onCopyQuickAuditLink={() => {
+            const url = `${window.location.origin}/coba`;
+            if (navigator.clipboard?.writeText) {
+              navigator.clipboard
+                .writeText(url)
+                .then(() => showToast(`Link Quick Audit disalin: ${url}`))
+                .catch(() => showToast(`Link Quick Audit: ${url}`));
+            } else {
+              showToast(`Link Quick Audit: ${url}`);
+            }
+          }}
         />
 
         {/* Content Canvas */}
