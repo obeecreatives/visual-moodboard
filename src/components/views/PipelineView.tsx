@@ -48,6 +48,7 @@ export const PipelineView: React.FC<PipelineViewProps> = ({
   const [selectedClientFilter, setSelectedClientFilter] = useState('ALL');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('ALL');
   const [showNewModal, setShowNewModal] = useState(false);
+  const [briefPendingDelete, setBriefPendingDelete] = useState<BriefProject | null>(null);
 
   // New Brief Form State
   const [newBrandName, setNewBrandName] = useState('');
@@ -348,6 +349,28 @@ export const PipelineView: React.FC<PipelineViewProps> = ({
                             >
                               <Copy size={13} />
                             </button>
+                            <button
+                              type="button"
+                              disabled={briefs.length <= 1}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (briefs.length > 1) {
+                                  setBriefPendingDelete(b);
+                                }
+                              }}
+                              className={`rounded-lg p-1.5 transition ${
+                                briefs.length <= 1
+                                  ? 'text-slate-600 cursor-not-allowed'
+                                  : 'text-slate-400 hover:bg-rose-500/15 hover:text-rose-400'
+                              }`}
+                              title={
+                                briefs.length <= 1
+                                  ? 'Minimal 1 proyek brand harus tetap ada'
+                                  : 'Hapus Proyek Brand'
+                              }
+                            >
+                              <Trash2 size={13} />
+                            </button>
                           </div>
 
                           {/* Move stage dropdown */}
@@ -480,6 +503,61 @@ export const PipelineView: React.FC<PipelineViewProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Konfirmasi Hapus Proyek Brand */}
+      {briefPendingDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onClick={() => setBriefPendingDelete(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl text-slate-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-500/30 bg-rose-500/15 text-rose-400">
+                <Trash2 size={18} />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-display text-base font-bold text-white">
+                  Hapus Proyek Brand?
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                  Proyek <strong className="text-white">{briefPendingDelete.brandName}</strong>{' '}
+                  ({briefPendingDelete.clientName} · {briefPendingDelete.briefNumber}) beserta data Brand Brain dan riwayat Brand Audit-nya akan dihapus dari daftar ini.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 flex items-center justify-end gap-2 border-t border-slate-800 pt-4">
+              <button
+                type="button"
+                onClick={() => setBriefPendingDelete(null)}
+                className="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-700 transition"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const deleted = briefPendingDelete;
+                  const hasOtherSameClient = briefs.some(
+                    item => item.id !== deleted.id && item.clientName === deleted.clientName
+                  );
+                  if (selectedClientFilter === deleted.clientName && !hasOtherSameClient) {
+                    setSelectedClientFilter('ALL');
+                  }
+                  onDeleteBrief(deleted.id);
+                  setBriefPendingDelete(null);
+                }}
+                className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 shadow-md transition"
+              >
+                Ya, Hapus Brand
+              </button>
+            </div>
           </div>
         </div>
       )}

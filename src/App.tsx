@@ -402,17 +402,16 @@ export default function App() {
 
   const handleDeleteBrief = useCallback((briefId: string) => {
     if (briefs.length <= 1) {
-      alert('Tidak bisa menghapus brief terakhir.');
+      showToast('Minimal harus ada 1 proyek brand aktif.');
       return;
     }
-    if (confirm('Yakin ingin menghapus brief ini?')) {
-      setBriefs(prev => prev.filter(b => b.id !== briefId));
-      if (activeBriefId === briefId) {
-        const remaining = briefs.filter(b => b.id !== briefId);
-        if (remaining[0]) setActiveBriefId(remaining[0].id);
-      }
-      showToast('Brief berhasil dihapus dari database.');
+    const target = briefs.find(b => b.id === briefId);
+    const remaining = briefs.filter(b => b.id !== briefId);
+    setBriefs(remaining);
+    if (activeBriefId === briefId && remaining[0]) {
+      setActiveBriefId(remaining[0].id);
     }
+    showToast(`Brand "${target?.brandName || 'Proyek'}" berhasil dihapus.`);
   }, [briefs, activeBriefId, showToast]);
 
   const handleManualSync = async () => {
