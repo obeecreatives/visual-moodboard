@@ -126,11 +126,11 @@ export const LIGHTING_PRESET_TEMPLATES: { name: string; description: string; lig
 
 export const INITIAL_SHOOT_CONCEPTS: PhotoShootConcept[] = [
   {
-    id: 'shoot-dawana-01',
-    briefId: 'brief-01',
-    title: 'Dawana Herbal Honey — Commercial & Instagram Launch',
-    clientName: 'Dawana Herbal Indonesia',
-    brandName: 'Dawana Honey',
+    id: 'shoot-demo-01',
+    briefId: 'proj_demo_01',
+    title: 'Sari Rimba Honey — Commercial & Instagram Launch',
+    clientName: 'CV Rimba Nusantara (Contoh)',
+    brandName: 'Sari Rimba Honey',
     campaignType: 'Hybrid Commercial & Social',
     themeMood: 'Earthy Warm & Organic Nature',
     surfaceKey: 'rustic_wood',
@@ -185,7 +185,7 @@ export const INITIAL_SHOOT_CONCEPTS: PhotoShootConcept[] = [
         format: '1:1',
         angle: 'Macro Detail',
         platform: 'E-Commerce Catalog',
-        propNotes: 'Fokus ketajaman ekstrem pada logo Dawana bertekstur emboss foil emas di kertas textured.',
+        propNotes: 'Fokus ketajaman ekstrem pada logo bertekstur emboss foil emas di kertas textured.',
         lightingNotes: 'Specular highlight lembut pada kontur foil.',
         status: 'Completed'
       },
@@ -195,40 +195,25 @@ export const INITIAL_SHOOT_CONCEPTS: PhotoShootConcept[] = [
         format: '16:9',
         angle: 'Eye Level 0°',
         platform: 'Website Hero Banner',
-        propNotes: 'Suasana sarapan pagi, roti panggang di piring keramik, toples madu Dawana, cahaya pagi masuk jendela.',
+        propNotes: 'Suasana sarapan pagi, roti panggang di piring keramik, toples madu, cahaya pagi masuk jendela.',
         lightingNotes: 'Gobo shadow tirai jendela samping dengan warna hangat 4200K.',
         status: 'Planned'
       }
     ],
     colorGradingNotes: 'Tone hangat bernuansa madu alami (warm golden undertones), kontras sedang, blacks lifted sedikit untuk feel organik dan editorial.',
-    referenceImages: [
-      {
-        id: 'ref-1',
-        url: '/public/assets/aistudio/image_246715ec.png',
-        title: 'Acuan Pencahayaan Jar Kaca & Warna Madu Keemasan',
-        category: 'Lighting',
-        note: 'Backlight lembut menembus kaca amber, rim light tipis di bahu toples.'
-      },
-      {
-        id: 'ref-2',
-        url: '/public/assets/aistudio/image_246715ec.png',
-        title: 'Acuan Styling Honeycomb & Sendok Madu',
-        category: 'Props & Styling',
-        note: 'Tatakan kayu jati rustic dengan sendok kayu ulir dan tetesan madu segar.'
-      }
-    ],
+    referenceImages: [],
     callSheetDate: '2026-11-12',
-    callSheetLocation: 'obeecreatives Studio A (Daylight & Strobe Room)',
-    photographerName: 'Lalu Mahendra (obeecreatives)',
-    stylistName: 'Adissa Rifdah Aulia',
+    callSheetLocation: 'Studio A obee Photography (Daylight & Strobe Room)',
+    photographerName: 'Tim Fotografi obee Photography',
+    stylistName: 'Creative Stylist (Demo)',
     updatedAt: new Date().toISOString()
   },
   {
-    id: 'shoot-keripik-02',
-    briefId: 'brief-02',
-    title: 'Keripik Inovasi CRM — Pop Color & Crunch Action',
-    clientName: 'Keripik Inovasi Nusantara',
-    brandName: 'Keripik Inovasi',
+    id: 'shoot-demo-02',
+    briefId: 'proj_demo_02',
+    title: 'Kriuk Rasa Nusantara — Pop Color & Crunch Action',
+    clientName: 'PT Cemilan Kreasi (Contoh)',
+    brandName: 'Kriuk Rasa Nusantara',
     campaignType: 'Social Media Feeds',
     themeMood: 'Vibrant Pop Commercial Crunch',
     surfaceKey: 'terrazzo',
@@ -269,19 +254,11 @@ export const INITIAL_SHOOT_CONCEPTS: PhotoShootConcept[] = [
       }
     ],
     colorGradingNotes: 'Warna berani, saturasi tinggi pada warna merah dan kuning, kontras tajam untuk menarik perhatian di timeline medsos.',
-    referenceImages: [
-      {
-        id: 'ref-k1',
-        url: '/public/assets/aistudio/image_246715ec.png',
-        title: 'Acuan Levitation & Splash Keripik',
-        category: 'Framing & Angle',
-        note: 'Pouch berdiri tegak di tengah, serpihan keripik melayang di udara.'
-      }
-    ],
+    referenceImages: [],
     callSheetDate: '2026-11-18',
-    callSheetLocation: 'obeecreatives Studio B (Color Stage)',
-    photographerName: 'Aldrien Andriansyah',
-    stylistName: 'Febrina Putri K',
+    callSheetLocation: 'Studio B obee Photography (Color Stage)',
+    photographerName: 'Tim Fotografi obee Photography',
+    stylistName: 'Creative Stylist (Demo)',
     updatedAt: new Date().toISOString()
   }
 ];

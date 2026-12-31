@@ -20,6 +20,7 @@ import {
   appendVisualAuditPagesToDoc,
   exportBrandAuditPdf,
 } from '../../utils/brandAuditPdf';
+import { APP_BRAND } from '../../config/appBrand';
 
 interface ExportPdfModalProps {
   isOpen: boolean;
@@ -59,7 +60,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = ({
       pdf.setTextColor(227, 30, 43); // #e31e2b
       pdf.setFont('helvetica', 'bold');
       pdf.setFontSize(11);
-      pdf.text('OBEECREATIVES | CREATIVE AGENCY OS', pageW / 2, pageH / 2 - 24, { align: 'center' });
+      pdf.text(`${APP_BRAND.appName} | ${APP_BRAND.productSubtitle}`, pageW / 2, pageH / 2 - 24, { align: 'center' });
 
       pdf.setTextColor(255, 255, 255);
       pdf.setFontSize(22);
@@ -73,7 +74,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = ({
       pdf.setFontSize(9.5);
       pdf.setTextColor(160, 160, 160);
       pdf.text(
-        `Disusun oleh obeecreatives | Klien: ${brief.clientName} | ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`,
+        `Disusun oleh ${APP_BRAND.appName} | Klien: ${brief.clientName} | ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`,
         pageW / 2,
         pageH / 2 + 22,
         { align: 'center' }
@@ -81,7 +82,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = ({
 
       pdf.setFontSize(8);
       pdf.setTextColor(120, 120, 120);
-      pdf.text('obeecreatives - All Rights Reserved | Developed by Lalu Mahendra', pageW / 2, pageH - 12, { align: 'center' });
+      pdf.text(APP_BRAND.copyrightLabel, pageW / 2, pageH - 12, { align: 'center' });
 
       // Helper function to capture any element and add as page
       const addElementPage = async (elementId: string, title: string) => {
@@ -110,7 +111,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = ({
 
         pdf.setFontSize(7.5);
         pdf.setTextColor(140, 140, 140);
-        pdf.text('obeecreatives - All Rights Reserved', margin, pageH - 8);
+        pdf.text(APP_BRAND.copyrightLabel, margin, pageH - 8);
         pdf.text(brief.briefNumber, pageW - margin, pageH - 8, { align: 'right' });
       };
 
@@ -120,12 +121,12 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = ({
       await addElementPage('moodboardPrintableCard', '02. Moodboard & Palet Warna');
       // 4. Always include Brand Brain & VP Kemasan
       appendBrandBrainPagesToDoc(pdf, brief, resolvedBrandBrain, true);
-      // 5. Include full visual AI Brand Audit pages if any audits exist
+      // 5. Include full visual Brand Audit pages if any audits exist
       if (audits.length > 0) {
         appendVisualAuditPagesToDoc(pdf, brief, resolvedBrandBrain, audits, null, true);
       }
 
-      const fileName = `obeecreatives-Guideline-${(brief.brandName || 'Brand').replace(/\s+/g, '-')}.pdf`;
+      const fileName = `${APP_BRAND.appName}-Guideline-${(brief.brandName || 'Brand').replace(/\s+/g, '-')}.pdf`;
       pdf.save(fileName);
     } catch (err) {
       console.error('Client PDF generation error', err);
@@ -196,7 +197,7 @@ export const ExportPdfModal: React.FC<ExportPdfModalProps> = ({
                 Export Brand &amp; Packaging Guideline
               </h2>
               <p className="text-[10px] text-slate-400">
-                Dokumen resmi presentasi klien obeecreatives
+                Dokumen resmi presentasi klien {APP_BRAND.appName}
               </p>
             </div>
           </div>

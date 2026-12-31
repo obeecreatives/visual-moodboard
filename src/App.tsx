@@ -1,28 +1,20 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { 
-  BriefProject, 
-  UserProfile, 
-  ActiveTab, 
-  Role, 
+import {
+  BriefProject,
+  UserProfile,
+  ActiveTab,
   BriefStatus,
-  PhotoShootConcept 
+  PhotoShootConcept,
 } from './types';
-import { 
-  INITIAL_BRIEFS, 
-  INITIAL_USERS 
-} from './data/presets';
-import { INITIAL_SHOOT_CONCEPTS } from './data/photographyPresets';
-import { 
-  STORAGE_KEY_GAS_URL, 
-  STORAGE_KEY_BRIEFS, 
-  STORAGE_KEY_ACTIVE_PROJECT_ID, 
-  STORAGE_KEY_THEME, 
-  STORAGE_KEY_SIDEBAR_COLLAPSED, 
-  STORAGE_KEY_ACTIVE_USER,
-  DEFAULT_GAS_URL,
+import { APP_BRAND } from './config/appBrand';
+import { authProvider } from './services/authProvider';
+import { projectRepository } from './services/projectRepository';
+import {
+  STORAGE_KEY_THEME,
+  STORAGE_KEY_SIDEBAR_COLLAPSED,
   archiveBriefToGas,
   updateBriefStatusGas,
-  pingGasEndpoint
+  pingGasEndpoint,
 } from './services/gasService';
 import { Header } from './components/layout/Header';
 import { Sidebar } from './components/layout/Sidebar';
@@ -37,56 +29,67 @@ import { ClientReviewView } from './components/views/ClientReviewView';
 import { BrandBrainView } from './components/views/BrandBrainView';
 import { BrandAuditView } from './components/views/BrandAuditView';
 import { QuickAuditPublicPage } from './components/views/QuickAuditPublicPage';
+import { PublicBriefPage } from './components/views/PublicBriefPage';
 import { StudioWorkspaceBar } from './components/packaging/StudioWorkspaceBar';
 import { GasCenterModal } from './components/modals/GasCenterModal';
 import { UserManagementModal } from './components/modals/UserManagementModal';
 import { ExportPdfModal } from './components/modals/ExportPdfModal';
 import { OfflineIndicator } from './components/pwa/OfflineIndicator';
-import { 
-  FolderKanban, 
-  FileText, 
-  Palette, 
-  Box, 
+import {
+  FolderKanban,
+  FileText,
+  Palette,
+  Box,
   Check,
   Printer,
   Menu,
-  ArrowLeft
+  ArrowLeft,
 } from 'lucide-react';
 
-function isPublicQuickAuditLocation(): boolean {
-  if (typeof window === 'undefined') return false;
+type PublicRouteMode = 'quick-audit' | 'brief' | null;
+
+function resolvePublicRouteMode(): PublicRouteMode {
+  if (typeof window === 'undefined') return null;
   const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  if (path === '/brief' || path === '/mini-brief') {
+    return 'brief';
+  }
   if (path === '/coba' || path === '/demo' || path === '/quick-audit') {
-    return true;
+    return 'quick-audit';
   }
   try {
     const params = new URLSearchParams(window.location.search);
-    return params.get('mode') === 'coba';
+    const mode = (params.get('mode') || '').toLowerCase();
+    if (mode === 'brief') return 'brief';
+    if (mode === 'coba') return 'quick-audit';
   } catch {
-    return false;
+    return null;
   }
+  return null;
 }
 
 export default function App() {
-  const [isPublicRoute, setIsPublicRoute] = useState<boolean>(() => isPublicQuickAuditLocation());
-  const [previewFromWorkspace, setPreviewFromWorkspace] = useState<boolean>(false);
+  const [publicRoute, setPublicRoute] = useState<PublicRouteMode>(() => resolvePublicRouteMode());
+  const [previewMode, setPreviewMode] = useState<PublicRouteMode>(null);
 
   useEffect(() => {
     const onPopState = () => {
-      setIsPublicRoute(isPublicQuickAuditLocation());
+      setPublicRoute(resolvePublicRouteMode());
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  if (isPublicRoute || previewFromWorkspace) {
+  const activePublicMode = publicRoute || previewMode;
+
+  if (activePublicMode === 'brief') {
     return (
       <>
-        <QuickAuditPublicPage />
-        {previewFromWorkspace && !isPublicRoute && (
+        <PublicBriefPage />
+        {previewMode === 'brief' && !publicRoute && (
           <button
             type="button"
-            onClick={() => setPreviewFromWorkspace(false)}
+            onClick={() => setPreviewMode(null)}
             className="fixed bottom-4 left-4 z-50 inline-flex items-center gap-1.5 rounded-lg bg-slate-900/95 px-3.5 py-2 text-xs font-semibold text-white shadow-lg border border-slate-700 hover:bg-slate-800 transition-colors"
           >
             <ArrowLeft size={14} />
@@ -97,10 +100,39 @@ export default function App() {
     );
   }
 
-  return <WorkspaceApp onPreviewQuickAudit={() => setPreviewFromWorkspace(true)} />;
+  if (activePublicMode === 'quick-audit') {
+    return (
+      <>
+        <QuickAuditPublicPage />
+        {previewMode === 'quick-audit' && !publicRoute && (
+          <button
+            type="button"
+            onClick={() => setPreviewMode(null)}
+            className="fixed bottom-4 left-4 z-50 inline-flex items-center gap-1.5 rounded-lg bg-slate-900/95 px-3.5 py-2 text-xs font-semibold text-white shadow-lg border border-slate-700 hover:bg-slate-800 transition-colors"
+          >
+            <ArrowLeft size={14} />
+            <span>Kembali ke Workspace Studio</span>
+          </button>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <WorkspaceApp
+      onPreviewQuickAudit={() => setPreviewMode('quick-audit')}
+      onPreviewPublicBrief={() => setPreviewMode('brief')}
+    />
+  );
 }
 
-function WorkspaceApp({ onPreviewQuickAudit }: { onPreviewQuickAudit: () => void }) {
+function WorkspaceApp({
+  onPreviewQuickAudit,
+  onPreviewPublicBrief,
+}: {
+  onPreviewQuickAudit: () => void;
+  onPreviewPublicBrief: () => void;
+}) {
   // Theme state (Dark mode default matching obeecreatives Workspace OS)
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     try {
@@ -126,88 +158,54 @@ function WorkspaceApp({ onPreviewQuickAudit }: { onPreviewQuickAudit: () => void
   // Active view tab
   const [activeTab, setActiveTab] = useState<ActiveTab>('pipeline');
 
-  // Users state
-  const [users, setUsers] = useState<UserProfile[]>(() => {
-    try {
-      const saved = localStorage.getItem('obee_workspace_users');
-      return saved ? JSON.parse(saved) : INITIAL_USERS;
-    } catch {
-      return INITIAL_USERS;
-    }
-  });
+  // Users & Active User via AuthProvider abstraction (standalone local default, SaaS-ready)
+  const [users, setUsers] = useState<UserProfile[]>(() => authProvider.getUsers());
+  const [activeUser, setActiveUser] = useState<UserProfile>(() =>
+    authProvider.getActiveUser(authProvider.getUsers())
+  );
 
-  // Active User (RBAC)
-  const [activeUser, setActiveUser] = useState<UserProfile>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_ACTIVE_USER);
-      return saved ? JSON.parse(saved) : INITIAL_USERS[0];
-    } catch {
-      return INITIAL_USERS[0];
-    }
-  });
+  // Brief projects via ProjectRepository abstraction
+  const [briefs, setBriefs] = useState<BriefProject[]>(() => projectRepository.listBriefs());
+  const [activeBriefId, setActiveBriefId] = useState<string>(() =>
+    projectRepository.getActiveBriefId(projectRepository.listBriefs())
+  );
 
-  // Brief projects state
-  const [briefs, setBriefs] = useState<BriefProject[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_BRIEFS);
-      return saved ? JSON.parse(saved) : INITIAL_BRIEFS;
-    } catch {
-      return INITIAL_BRIEFS;
-    }
-  });
+  // Optional per-workspace Google Apps Script configuration (never hardcoded)
+  const initialGasConfig = useMemo(() => projectRepository.getGasConfig(), []);
+  const [gasUrl, setGasUrl] = useState<string>(() => initialGasConfig.webAppUrl);
+  const [gasSpreadsheetId, setGasSpreadsheetId] = useState<string>(
+    () => initialGasConfig.spreadsheetId || ''
+  );
 
-  // Active brief ID
-  const [activeBriefId, setActiveBriefId] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_ACTIVE_PROJECT_ID);
-      return saved || briefs[0]?.id || 'brief-dawana-01';
-    } catch {
-      return briefs[0]?.id || 'brief-dawana-01';
-    }
-  });
+  // Photography concepts via ProjectRepository
+  const [shootConcepts, setShootConcepts] = useState<PhotoShootConcept[]>(() =>
+    projectRepository.listShootConcepts()
+  );
+  const [activeShootConceptId, setActiveShootConceptId] = useState<string>(() =>
+    projectRepository.getActiveShootConceptId(projectRepository.listShootConcepts())
+  );
 
-  // Headless GAS URL state
-  const [gasUrl, setGasUrl] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_GAS_URL);
-      return saved && saved.trim() ? saved : DEFAULT_GAS_URL;
-    } catch {
-      return DEFAULT_GAS_URL;
-    }
-  });
-
-  // Photography concepts state
-  const [shootConcepts, setShootConcepts] = useState<PhotoShootConcept[]>(() => {
-    try {
-      const saved = localStorage.getItem('obee_shoot_concepts');
-      return saved ? JSON.parse(saved) : INITIAL_SHOOT_CONCEPTS;
-    } catch {
-      return INITIAL_SHOOT_CONCEPTS;
-    }
-  });
-
-  const [activeShootConceptId, setActiveShootConceptId] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem('obee_active_shoot_id');
-      return saved || shootConcepts[0]?.id || 'shoot-dawana-01';
-    } catch {
-      return 'shoot-dawana-01';
-    }
-  });
-
-  const [isGasConnected, setIsGasConnected] = useState<boolean>(true);
+  const [isGasConnected, setIsGasConnected] = useState<boolean>(false);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Initial ping to verify active GAS deployment
+  // Verify optional GAS deployment only when user has configured a URL
   useEffect(() => {
-    if (gasUrl) {
-      pingGasEndpoint(gasUrl).then(r => {
-        setIsGasConnected(r.ok);
-      }).catch(() => {
-        setIsGasConnected(false);
-      });
+    if (!gasUrl.trim()) {
+      setIsGasConnected(false);
+      return;
     }
+    let active = true;
+    pingGasEndpoint(gasUrl)
+      .then(r => {
+        if (active) setIsGasConnected(r.ok);
+      })
+      .catch(() => {
+        if (active) setIsGasConnected(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [gasUrl]);
 
   // Modals
@@ -234,42 +232,23 @@ function WorkspaceApp({ onPreviewQuickAudit }: { onPreviewQuickAudit: () => void
     } catch {}
   }, [isSidebarCollapsed]);
 
-  // Persist active user
+  // Persist active user & users via AuthProvider
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_ACTIVE_USER, JSON.stringify(activeUser));
-    } catch {}
+    authProvider.setActiveUser(activeUser);
   }, [activeUser]);
 
-  // Persist users list
   useEffect(() => {
-    try {
-      localStorage.setItem('obee_workspace_users', JSON.stringify(users));
-    } catch {}
+    authProvider.saveUsers(users);
   }, [users]);
 
-  // Persist briefs list (0.01s Instant Cache)
+  // Persist briefs & active brief ID via ProjectRepository
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_BRIEFS, JSON.stringify(briefs));
-    } catch {}
+    projectRepository.saveBriefs(briefs);
   }, [briefs]);
 
-  // Persist active brief ID
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_ACTIVE_PROJECT_ID, activeBriefId);
-    } catch {}
+    projectRepository.setActiveBriefId(activeBriefId);
   }, [activeBriefId]);
-
-  // Ping GAS on initial mount if URL exists
-  useEffect(() => {
-    if (gasUrl) {
-      pingGasEndpoint(gasUrl).then((res: { ok: boolean }) => {
-        setIsGasConnected(res.ok);
-      });
-    }
-  }, [gasUrl]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -304,17 +283,13 @@ function WorkspaceApp({ onPreviewQuickAudit }: { onPreviewQuickAudit: () => void
     }));
   }, [activeBriefId]);
 
-  // Persist shoot concepts
+  // Persist shoot concepts via ProjectRepository
   useEffect(() => {
-    try {
-      localStorage.setItem('obee_shoot_concepts', JSON.stringify(shootConcepts));
-    } catch {}
+    projectRepository.saveShootConcepts(shootConcepts);
   }, [shootConcepts]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem('obee_active_shoot_id', activeShootConceptId);
-    } catch {}
+    projectRepository.setActiveShootConceptId(activeShootConceptId);
   }, [activeShootConceptId]);
 
   const activeShootConcept = useMemo(() => {
@@ -329,7 +304,7 @@ function WorkspaceApp({ onPreviewQuickAudit }: { onPreviewQuickAudit: () => void
   const handleCreateBrief = useCallback((newBriefData: Partial<BriefProject>) => {
     const year = new Date().getFullYear();
     const count = briefs.length + 1;
-    const briefNumber = `OBEE-${year}-${String(count).padStart(3, '0')}`;
+    const briefNumber = `${APP_BRAND.projectCodePrefix}-${year}-${String(count).padStart(3, '0')}`;
 
     const newProject: BriefProject = {
       id: 'brief_' + Date.now(),
@@ -432,7 +407,7 @@ function WorkspaceApp({ onPreviewQuickAudit }: { onPreviewQuickAudit: () => void
   const handleDuplicateBrief = useCallback((brief: BriefProject) => {
     const year = new Date().getFullYear();
     const count = briefs.length + 1;
-    const briefNumber = `OBEE-${year}-${String(count).padStart(3, '0')}`;
+    const briefNumber = `${APP_BRAND.projectCodePrefix}-${year}-${String(count).padStart(3, '0')}`;
 
     const duplicated: BriefProject = {
       ...brief,
@@ -472,7 +447,7 @@ function WorkspaceApp({ onPreviewQuickAudit }: { onPreviewQuickAudit: () => void
     setIsSyncing(true);
     try {
       if (activeBrief) {
-        const res = await archiveBriefToGas(gasUrl, activeBrief);
+        const res = await archiveBriefToGas(gasUrl, activeBrief, gasSpreadsheetId || undefined);
         if (res.ok) {
           setIsGasConnected(true);
           showToast(`Berhasil disinkronkan ke Google Sheet (Baris ${res.row || 'OK'})!`);
@@ -487,16 +462,21 @@ function WorkspaceApp({ onPreviewQuickAudit }: { onPreviewQuickAudit: () => void
     }
   };
 
-  const handleSaveGasUrl = (url: string) => {
-    setGasUrl(url);
-    try {
-      localStorage.setItem(STORAGE_KEY_GAS_URL, url);
-    } catch {}
-    if (url) {
-      pingGasEndpoint(url).then((r: { ok: boolean }) => {
+  const handleSaveGasConfig = (config: { webAppUrl: string; spreadsheetId: string }) => {
+    const nextUrl = config.webAppUrl.trim();
+    const nextSheetId = config.spreadsheetId.trim();
+    setGasUrl(nextUrl);
+    setGasSpreadsheetId(nextSheetId);
+    projectRepository.saveGasConfig({ webAppUrl: nextUrl, spreadsheetId: nextSheetId });
+
+    if (nextUrl) {
+      pingGasEndpoint(nextUrl).then((r: { ok: boolean }) => {
         setIsGasConnected(r.ok);
-        showToast(r.ok ? 'Endpoint GAS Aktif & Terhubung!' : 'Endpoint tersimpan.');
+        showToast(r.ok ? 'Endpoint sinkronisasi aktif & terhubung!' : 'Konfigurasi sinkronisasi tersimpan.');
       });
+    } else {
+      setIsGasConnected(false);
+      showToast('Konfigurasi sinkronisasi dikosongkan (mode lokal aktif).');
     }
   };
 
@@ -550,6 +530,7 @@ function WorkspaceApp({ onPreviewQuickAudit }: { onPreviewQuickAudit: () => void
           isCollapsed={isSidebarCollapsed}
           activeTab={activeTab}
           setActiveTab={setActiveTab}
+          activeBrief={activeBrief}
           openGasModal={() => setIsGasModalOpen(true)}
           openUserModal={() => setIsUserModalOpen(true)}
           onManualSync={handleManualSync}
@@ -568,6 +549,18 @@ function WorkspaceApp({ onPreviewQuickAudit }: { onPreviewQuickAudit: () => void
                 .catch(() => showToast(`Link Quick Audit: ${url}`));
             } else {
               showToast(`Link Quick Audit: ${url}`);
+            }
+          }}
+          onPreviewPublicBrief={onPreviewPublicBrief}
+          onCopyPublicBriefLink={() => {
+            const url = `${window.location.origin}/brief`;
+            if (navigator.clipboard?.writeText) {
+              navigator.clipboard
+                .writeText(url)
+                .then(() => showToast(`Link Mode Publik /brief disalin: ${url}`))
+                .catch(() => showToast(`Link Mode Publik: ${url}`));
+            } else {
+              showToast(`Link Mode Publik: ${url}`);
             }
           }}
         />
@@ -783,7 +776,8 @@ function WorkspaceApp({ onPreviewQuickAudit }: { onPreviewQuickAudit: () => void
         isOpen={isGasModalOpen}
         onClose={() => setIsGasModalOpen(false)}
         gasUrl={gasUrl}
-        onSaveGasUrl={handleSaveGasUrl}
+        spreadsheetId={gasSpreadsheetId}
+        onSaveGasConfig={handleSaveGasConfig}
         onManualSync={handleManualSync}
         isSyncing={isSyncing}
         isGasConnected={isGasConnected}

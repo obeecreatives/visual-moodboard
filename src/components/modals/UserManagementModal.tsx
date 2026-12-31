@@ -10,6 +10,7 @@ import {
   Briefcase 
 } from 'lucide-react';
 import { UserProfile, Role } from '../../types';
+import { APP_BRAND } from '../../config/appBrand';
 
 interface UserManagementModalProps {
   isOpen: boolean;
@@ -26,7 +27,6 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
   users,
   onAddUser,
   onDeleteUser,
-  currentUserRole
 }) => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -51,7 +51,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
       name: name.trim(),
       email: email.trim(),
       role,
-      division: division.trim() || (role === 'client' ? 'Klien Brand' : 'Tim obeecreatives'),
+      division: division.trim() || (role === 'client' ? 'Klien Brand' : `Tim ${APP_BRAND.appName}`),
       avatarText: initials || 'U'
     };
 
@@ -70,6 +70,8 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
     }
   };
 
+  const developerCount = users.filter(u => u.role === 'developer').length;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
       <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-3xl border border-slate-700 bg-slate-900 shadow-2xl text-slate-200 overflow-hidden">
@@ -82,10 +84,10 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
             </div>
             <div>
               <h2 className="font-display font-bold text-base text-white">
-                Manajemen Tim &amp; Hak Akses (RBAC)
+                Manajemen Tim &amp; Hak Akses (Mode Lokal)
               </h2>
               <p className="text-[10px] text-slate-400">
-                Kelola personil agensi obeecreatives &amp; akun peninjau klien
+                Kelola personil studio {APP_BRAND.appName} &amp; profil peninjau klien
               </p>
             </div>
           </div>
@@ -128,7 +130,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
                     required
                     value={email}
                     onChange={e => setEmail(e.target.value)}
-                    placeholder="nama@obeecreatives.com"
+                    placeholder="nama@studio-anda.com"
                     className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-white focus:border-red-500 focus:outline-none"
                   />
                 </div>
@@ -142,8 +144,8 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
                     onChange={e => setRole(e.target.value as Role)}
                     className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-white focus:border-red-500 focus:outline-none"
                   >
-                    <option value="developer">Lead Creative / Developer (Lalu Mahendra)</option>
-                    <option value="bendahara">Bendahara Utama / Director</option>
+                    <option value="developer">Lead Creative / Workspace Owner</option>
+                    <option value="bendahara">Creative Director / QA Lead</option>
                     <option value="admin">Senior Designer &amp; Photographer (Admin)</option>
                     <option value="client">Klien / Brand Reviewer (Client)</option>
                   </select>
@@ -154,7 +156,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
                     type="text"
                     value={division}
                     onChange={e => setDivision(e.target.value)}
-                    placeholder="misal: Visual Studio Lead atau Klien Dawana"
+                    placeholder="misal: Visual Studio Lead atau Klien Brand"
                     className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-white focus:border-red-500 focus:outline-none"
                   />
                 </div>
@@ -174,43 +176,46 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
           {/* User List */}
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
-              Daftar Pengguna Terdaftar ({users.length})
+              Daftar Pengguna Workspace ({users.length})
             </h4>
 
             <div className="space-y-2">
-              {users.map(u => (
-                <div
-                  key={u.id}
-                  className="flex items-center justify-between rounded-xl border border-slate-700/80 bg-slate-800/80 p-3 text-xs"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-700 text-xs font-bold text-white border border-slate-600">
-                      {u.avatarText}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-white">{u.name}</span>
-                        <span className={`rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${getRoleBadge(u.role)}`}>
-                          {u.role}
-                        </span>
+              {users.map(u => {
+                const isLastDeveloper = u.role === 'developer' && developerCount <= 1;
+                return (
+                  <div
+                    key={u.id}
+                    className="flex items-center justify-between rounded-xl border border-slate-700/80 bg-slate-800/80 p-3 text-xs"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-700 text-xs font-bold text-white border border-slate-600">
+                        {u.avatarText}
                       </div>
-                      <p className="text-[11px] text-slate-400 mt-0.5">
-                        {u.email} • {u.division}
-                      </p>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-white">{u.name}</span>
+                          <span className={`rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${getRoleBadge(u.role)}`}>
+                            {u.role}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          {u.email} • {u.division}
+                        </p>
+                      </div>
                     </div>
-                  </div>
 
-                  {users.length > 1 && u.id !== 'usr_lalu' && (
-                    <button
-                      onClick={() => onDeleteUser(u.id)}
-                      className="rounded-lg p-1.5 text-slate-400 hover:text-red-400 hover:bg-slate-700"
-                      title="Hapus Pengguna"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  )}
-                </div>
-              ))}
+                    {users.length > 1 && !isLastDeveloper && (
+                      <button
+                        onClick={() => onDeleteUser(u.id)}
+                        className="rounded-lg p-1.5 text-slate-400 hover:text-red-400 hover:bg-slate-700"
+                        title="Hapus Pengguna"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -218,7 +223,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
 
         {/* Modal Footer */}
         <div className="border-t border-slate-800 px-6 py-3.5 bg-slate-950 flex items-center justify-between text-xs text-slate-400">
-          <span>Hak Akses dikelola oleh Lead Creative &amp; Bendahara Utama</span>
+          <span>Profil tersimpan secara lokal di perangkat Anda (siap upgrade ke auth cloud)</span>
           <button
             onClick={onClose}
             className="rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-4 py-1.5 text-xs font-semibold text-white transition"

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MockupConfig, MaterialStyle, PackagingShapeKey } from '../../types';
+import { APP_BRAND } from '../../config/appBrand';
 
 // Software WebGL detection guard following Three.js guidelines
 export const isSoftwareGlRenderer = (renderer: THREE.WebGLRenderer): boolean => {
@@ -193,7 +194,7 @@ export const createPackagingLabelTexture = (
   ctx.fillStyle = '#D4AF37';
   ctx.font = 'bold 11px "Space Grotesk", sans-serif';
   ctx.letterSpacing = '1.5px';
-  ctx.fillText('OBEECREATIVES OS • 2026', centerX, bottomY + 14);
+  ctx.fillText(`${APP_BRAND.appName} • ${new Date().getFullYear()}`, centerX, bottomY + 14);
 
   // Construct Three.js CanvasTexture with high visual fidelity settings
   const texture = new THREE.CanvasTexture(canvas);

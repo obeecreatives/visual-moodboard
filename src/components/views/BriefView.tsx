@@ -5,6 +5,7 @@ import {
   PackagingLegalAndContent 
 } from '../../types';
 import { PERSONALITY_PAIRS, LOOKFEEL_TAGS } from '../../data/presets';
+import { APP_BRAND } from '../../config/appBrand';
 import { 
   Download, 
   Check, 
@@ -37,31 +38,31 @@ export const BriefView: React.FC<BriefViewProps> = ({
 
   const p = brief.personality;
   const spec: PackagingLegalAndContent = brief.packagingSpec || {
-    talentaName: brief.creatorName || 'Adissa Rifdah Aulia',
-    mentorName: 'Lalu Mahendra (obeecreatives)',
-    businessName: brief.clientName || 'PT Dawana Herbal Sentosa',
-    phone: '0812-9876-5432',
-    productName: brief.brandName || 'Dawana Honey',
-    pirtNumber: 'P-IRT 2095201010892-28',
-    halalNumber: 'ID52110001892340623',
-    bpomNumber: 'BPOM RI MD 867031002891',
-    producedIn: 'Lombok Barat, NTB - Indonesia',
-    tagline: 'Murni dari Hutan Tropis Nusantara',
-    netto: '350 Gram (Net Weight)',
-    nutritionFacts: 'Takaran Saji 1 sdm (15g): Energi 45 kkal, Gula 12g, Lemak 0g',
-    ingredients: '100% Madu Hutan Alami (Pure Natural Honey)',
-    productPhotoRef: '/public/assets/aistudio/image_246715ec.png',
-    socialMedia: '@dawanahoney · www.dawanahoney.id',
-    targetMarketDesc: 'Keluarga modern & profesional muda usia 25-45 tahun',
-    priceRange: 'Rp 65.000 - Rp 85.000',
-    labelDimensions: '19.5 cm x 7.2 cm (Full Wrap Jar Body)',
-    packagingType: 'Glass Jar Hexagonal dengan Tutup Metal Gold',
-    colorNotes: 'Warm Honey Gold, Forest Green, Emas Foil',
-    labelMaterial: 'Stiker Vinyl Matte Waterproof + Hot Stamp Foil Emas',
+    talentaName: brief.creatorName || 'Desainer Kemasan',
+    mentorName: `Creative Director (${APP_BRAND.appName})`,
+    businessName: brief.clientName || 'Nama Usaha / Klien',
+    phone: '-',
+    productName: brief.brandName || 'Nama Produk',
+    pirtNumber: '[Wajib Verifikasi Klien]',
+    halalNumber: '[Wajib Verifikasi Klien]',
+    bpomNumber: '[Wajib Verifikasi Klien]',
+    producedIn: 'Indonesia',
+    tagline: brief.brandBrain?.tagline || '-',
+    netto: '[Wajib Verifikasi Klien]',
+    nutritionFacts: '-',
+    ingredients: '-',
+    productPhotoRef: '-',
+    socialMedia: brief.brandBrain?.instagramHandle || '-',
+    targetMarketDesc: brief.brandBrain?.targetAudience || '-',
+    priceRange: '-',
+    labelDimensions: '-',
+    packagingType: '-',
+    colorNotes: (brief.palette || []).join(', '),
+    labelMaterial: '-',
     logoReadiness: 'Sudah Ada Siap Pakai',
-    accDate: '2026-11-01',
-    accTalentaSignature: 'Adissa Rifdah',
-    accClientSignature: 'Bpk. Hendro Prayogo (Owner)'
+    accDate: new Date().toISOString().slice(0, 10),
+    accTalentaSignature: brief.creatorName || 'Desainer Kemasan',
+    accClientSignature: 'Perwakilan Klien'
   };
 
   const handleUpdatePackagingSpec = (changes: Partial<PackagingLegalAndContent>) => {
@@ -638,7 +639,7 @@ export const BriefView: React.FC<BriefViewProps> = ({
               <div className="flex items-start justify-between border-b border-slate-200 pb-4 mb-5">
                 <div>
                   <span className="text-[10px] font-bold text-red-600 uppercase tracking-widest font-mono">
-                    OBEECREATIVES • CREATIVE BRIEF
+                    {APP_BRAND.appName} • CREATIVE BRIEF
                   </span>
                   <h2 className="text-2xl font-bold font-display text-slate-950 mt-0.5">
                     {brief.brandName || 'Nama Brand Belum Diisi'}

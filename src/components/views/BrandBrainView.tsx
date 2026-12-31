@@ -12,8 +12,13 @@ import {
   createDefaultBrandBrain,
   createDefaultPackagingVP,
   mergeBriefIntoBrandBrain,
-  parseExternalBrandBrainJson,
 } from '../../utils/brandBrainDefaults';
+import {
+  BrandProfileImportResult,
+  exportBriefToBrandProfileV1,
+  parseBrandProfileV1WithPreview,
+} from '../../utils/brandProfileV1';
+import { APP_BRAND } from '../../config/appBrand';
 import {
   createDefaultMoodNotes,
   createDefaultPackagingProject,
@@ -41,6 +46,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 
 interface BrandBrainViewProps {
@@ -129,6 +135,10 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
   >([]);
   const [isExtracting, setIsExtracting] = useState(false);
   const [extractError, setExtractError] = useState<string | null>(null);
+  const [pendingImport, setPendingImport] = useState<{
+    fileName: string;
+    result: BrandProfileImportResult;
+  } | null>(null);
 
   const logoInputRef = useRef<HTMLInputElement>(null);
   const extractPdfInputRef = useRef<HTMLInputElement>(null);
@@ -141,7 +151,11 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
       ...patch,
       updatedAt: new Date().toISOString(),
     };
-    onUpdateBrief({ brandBrain: next });
+    const nextUpdate: Partial<BriefProject> = { brandBrain: next };
+    if (Array.isArray(patch.primaryColors) && patch.primaryColors.length > 0) {
+      nextUpdate.palette = patch.primaryColors.map(normalizeHex);
+    }
+    onUpdateBrief(nextUpdate);
   };
 
   const updatePackagingVP = (updater: (prev: PackagingValueProposition) => PackagingValueProposition) => {
@@ -621,26 +635,19 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
   };
 
   const handleExportBrainJson = () => {
-    const payload = {
-      schemaVersion: 'obee-brand-brain-1.1',
-      exportedAt: new Date().toISOString(),
-      brandName: brief.brandName,
-      clientName: brief.clientName,
-      category: brief.category,
-      brandBrain: {
-        ...brain,
-        packagingVP,
-      },
-    };
+    const payload = exportBriefToBrandProfileV1(brief, {
+      ...brain,
+      packagingVP,
+    });
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const slug = brief.brandName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const slug = (brief.brandName || 'brand').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'brand';
     a.href = url;
-    a.download = `brand-brain-${slug}.json`;
+    a.download = `${slug}-brand-profile.v1.json`;
     a.click();
     URL.revokeObjectURL(url);
-    onNotify('JSON Brand Brain berhasil diunduh.');
+    onNotify('File brand-profile.v1.json berhasil diunduh.');
   };
 
   const handleImportBrainJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -648,14 +655,23 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
     if (!file) return;
     try {
       const text = await file.text();
-      const imported = parseExternalBrandBrainJson(text, brief);
-      onUpdateBrief({ brandBrain: imported });
-      onNotify('Brand Brain berhasil diimpor dari file JSON.');
+      const parsedResult = parseBrandProfileV1WithPreview(text, brief);
+      setPendingImport({
+        fileName: file.name,
+        result: parsedResult,
+      });
     } catch (err: unknown) {
       onNotify(err instanceof Error ? err.message : 'Format JSON Brand Brain tidak valid.');
     } finally {
       e.target.value = '';
     }
+  };
+
+  const handleConfirmImportJson = () => {
+    if (!pendingImport) return;
+    onUpdateBrief(pendingImport.result.briefPatch);
+    onNotify(`Brand Brain "${pendingImport.result.preview.brandName}" berhasil diterapkan dari ${pendingImport.fileName}.`);
+    setPendingImport(null);
   };
 
   const surfaceClass = isDark
@@ -750,6 +766,39 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={jsonImportRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={handleImportBrainJson}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => jsonImportRef.current?.click()}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                isDark
+                  ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <Upload size={14} />
+              Import Brand Brain (JSON)
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportBrainJson}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                isDark
+                  ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <Download size={14} />
+              Export Brand Brain (JSON)
+            </button>
+
             <button
               type="button"
               onClick={handlePullFromBrief}
@@ -802,6 +851,12 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
             </button>
           </div>
         </div>
+
+        {APP_BRAND.showEcosystemBadge && (
+          <p className={`mt-3 text-[11px] leading-relaxed ${mutedText}`}>
+            {APP_BRAND.ecosystemNote}
+          </p>
+        )}
 
         {/* Section Tabs */}
         <div className={`mt-5 flex items-center gap-1 overflow-x-auto border-t pt-4 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
@@ -1845,41 +1900,38 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
 
               {/* JSON Interoperability */}
               <div className={`rounded-xl border p-4 space-y-3 ${subtleSurface}`}>
-                <h3 className="text-sm font-semibold">Impor &amp; Ekspor JSON Brand Brain</h3>
-                <p className={`text-xs ${mutedText}`}>
-                  Mendukung file JSON Brand Brain dari studio ini maupun format JSON Brand Brain eksternal (termasuk backup MARKETEAM).
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Import &amp; Export Standar brand-profile.v1.json</h3>
+                  <span className={`font-mono text-[11px] ${mutedText}`}>schemaVersion: brand-profile.v1</span>
+                </div>
+                <p className={`text-xs leading-relaxed ${mutedText}`}>
+                  Standar JSON terbuka dua arah yang menyimpan DNA Brand, audiens, tone, identitas visual, dan ekstensi Studio Kemasan tanpa mengunci data Anda ke aplikasi tertentu.
+                  {APP_BRAND.showEcosystemBadge ? ` ${APP_BRAND.ecosystemNote}` : ''}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <input
-                    ref={jsonImportRef}
-                    type="file"
-                    accept="application/json,.json"
-                    onChange={handleImportBrainJson}
-                    className="hidden"
-                  />
                   <button
                     type="button"
                     onClick={() => jsonImportRef.current?.click()}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium transition ${
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
                       isDark
-                        ? 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
-                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                        ? 'border-slate-700 bg-slate-900 text-slate-100 hover:bg-slate-800'
+                        : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
                     }`}
                   >
                     <Upload size={14} />
-                    Impor JSON Brand Brain
+                    Import Brand Brain (JSON)
                   </button>
                   <button
                     type="button"
                     onClick={handleExportBrainJson}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium transition ${
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
                       isDark
-                        ? 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
-                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                        ? 'border-slate-700 bg-slate-900 text-slate-100 hover:bg-slate-800'
+                        : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
                     }`}
                   >
                     <Download size={14} />
-                    Unduh JSON Brand Brain
+                    Export Brand Brain (JSON)
                   </button>
                 </div>
               </div>
@@ -2040,6 +2092,140 @@ export const BrandBrainView: React.FC<BrandBrainViewProps> = ({
           </div>
         </aside>
       </div>
+
+      {/* Import Preview Confirmation Modal */}
+      {pendingImport && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="import-brand-profile-title"
+        >
+          <div
+            className={`w-full max-w-2xl max-h-[88vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden ${
+              isDark ? 'border-slate-700 bg-slate-900 text-slate-100' : 'border-slate-200 bg-white text-slate-900'
+            }`}
+          >
+            <div
+              className={`flex items-start justify-between gap-4 border-b px-5 py-4 ${
+                isDark ? 'border-slate-800 bg-slate-950/80' : 'border-slate-200 bg-slate-50'
+              }`}
+            >
+              <div>
+                <h2 id="import-brand-profile-title" className="text-base font-bold">
+                  Pratinjau Import Brand Brain (JSON)
+                </h2>
+                <p className={`mt-0.5 text-xs ${mutedText}`}>
+                  File: <span className="font-mono">{pendingImport.fileName}</span> · Skema:{' '}
+                  <span className="font-mono">{pendingImport.result.preview.schemaVersion}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingImport(null)}
+                className={`rounded-lg p-1.5 transition ${isDark ? 'text-slate-400 hover:bg-slate-800 hover:text-white' : 'text-slate-500 hover:bg-slate-200'}`}
+                aria-label="Tutup pratinjau"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {pendingImport.result.preview.warnings.length > 0 && (
+                <div
+                  className={`rounded-xl border px-3.5 py-2.5 text-xs space-y-1 ${
+                    isDark
+                      ? 'border-amber-500/40 bg-amber-950/30 text-amber-200'
+                      : 'border-amber-300 bg-amber-50 text-amber-900'
+                  }`}
+                >
+                  {pendingImport.result.preview.warnings.map((w, idx) => (
+                    <div key={idx} className="flex items-start gap-2">
+                      <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+                      <span>{w}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Color Swatch Strip */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold">Palet Warna Terdeteksi</span>
+                  <span className={`font-mono text-[11px] ${mutedText}`}>
+                    Sumber: {pendingImport.result.preview.sourceApp}
+                  </span>
+                </div>
+                <div className="flex h-8 w-full overflow-hidden rounded-lg border border-black/15">
+                  {pendingImport.result.preview.colors.map((hex, idx) => (
+                    <div
+                      key={`${hex}-${idx}`}
+                      title={hex}
+                      className="flex-1"
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                </div>
+                <div className={`flex flex-wrap gap-x-2.5 gap-y-1 font-mono text-[11px] ${mutedText}`}>
+                  {pendingImport.result.preview.colors.map((hex, idx) => (
+                    <span key={`${hex}-txt-${idx}`}>{hex}</span>
+                  ))}
+                </div>
+              </div>
+
+              {/* Mapped Fields Table */}
+              <div className="space-y-1.5">
+                <div className="text-xs font-semibold">
+                  Field Berhasil Dipetakan ({pendingImport.result.preview.mappedFields.length})
+                </div>
+                <div
+                  className={`divide-y rounded-xl border ${
+                    isDark ? 'divide-slate-800 border-slate-800 bg-slate-950/60' : 'divide-slate-200 border-slate-200 bg-slate-50/70'
+                  }`}
+                >
+                  {pendingImport.result.preview.mappedFields.map((item, idx) => (
+                    <div key={idx} className="grid grid-cols-12 gap-3 px-3.5 py-2 text-xs">
+                      <span className={`col-span-4 font-medium ${mutedText}`}>{item.label}</span>
+                      <span className="col-span-8 break-words leading-relaxed">{item.value}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <p className={`text-[11px] leading-relaxed ${mutedText}`}>
+                Menekan <strong>Terapkan ke Proyek Aktif</strong> akan memperbarui Brand Brain dan palet pada proyek{' '}
+                <strong>{brief.brandName}</strong>. Field opsional lintas workflow disimpan utuh untuk keperluan export ulang.
+              </p>
+            </div>
+
+            <div
+              className={`flex items-center justify-end gap-2 border-t px-5 py-3.5 ${
+                isDark ? 'border-slate-800 bg-slate-950/80' : 'border-slate-200 bg-slate-50'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setPendingImport(null)}
+                className={`rounded-lg border px-4 py-2 text-xs font-semibold transition ${
+                  isDark
+                    ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmImportJson}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 transition"
+              >
+                <Check size={14} />
+                Terapkan ke Proyek Aktif
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

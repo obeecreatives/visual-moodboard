@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { APP_BRAND } from '../../config/appBrand';
 import { 
   BriefProject, 
   UserProfile, 
@@ -341,7 +342,7 @@ export const ClientReviewView: React.FC<ClientReviewViewProps> = ({
             </div>
 
             <p className="text-xs text-slate-300">
-              Dengan menekan tombol persetujuan di bawah, klien menyatakan sepakat terhadap konsep visual identity, palet warna, tipografi, dan arah kemasan produk untuk dilanjutkan ke tahap cetak dan photoshoot studio obeecreatives.
+              Dengan menekan tombol persetujuan di bawah, klien menyatakan sepakat terhadap konsep visual identity, palet warna, tipografi, dan arah kemasan produk untuk dilanjutkan ke tahap cetak dan photoshoot studio {APP_BRAND.appName}.
             </p>
 
             <div>

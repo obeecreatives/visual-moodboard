@@ -115,23 +115,23 @@ export interface VisualPhotoGuide {
 }
 
 export interface PackagingLegalAndContent {
-  talentaName: string;         // e.g. "Aldrien Andriansyah"
-  mentorName: string;          // e.g. "Lalu Mahendra"
-  businessName: string;        // e.g. "CV Dawana Herbal Nusantara"
-  phone: string;               // e.g. "0812-3456-7890"
-  productName: string;         // e.g. "Dawana Pure Wild Honey"
-  pirtNumber: string;          // e.g. "P-IRT 2095201010123-28"
-  halalNumber: string;         // e.g. "ID52110001234560723"
-  bpomNumber: string;          // e.g. "BPOM RI MD 867031001234"
-  producedIn: string;          // e.g. "Lombok Barat, NTB - Indonesia"
+  talentaName: string;         // e.g. "Desainer Kemasan"
+  mentorName: string;          // e.g. "Creative Director"
+  businessName: string;        // e.g. "CV Rimba Nusantara (Demo)"
+  phone: string;               // e.g. "0812-0000-0000"
+  productName: string;         // e.g. "Sari Rimba Pure Honey"
+  pirtNumber: string;          // e.g. "[Contoh / Verifikasi Klien]"
+  halalNumber: string;         // e.g. "[Contoh / Verifikasi Klien]"
+  bpomNumber: string;          // e.g. "[Contoh / Verifikasi Klien]"
+  producedIn: string;          // e.g. "Indonesia"
   tagline: string;             // e.g. "Madu Murni Alami dari Hutan Tropis"
   netto: string;               // e.g. "250 ml / 350 gram"
   nutritionFacts: string;      // Informasi Nilai Gizi
   ingredients: string;         // Komposisi Bahan
   productPhotoRef: string;     // URL atau catatan foto produk
-  socialMedia: string;         // e.g. "@dawanahoney · www.dawana.id"
+  socialMedia: string;         // e.g. "@contohbrand · contohbrand.id"
   // Halaman 2: Spesifikasi Fisik & Labeling
-  targetMarketDesc: string;    // e.g. "Keluarga modern & pecinta produk kesehatan herbal alami usia 25-45"
+  targetMarketDesc: string;    // e.g. "Keluarga modern & pecinta produk kesehatan alami usia 25-45"
   priceRange: string;          // e.g. "Rp 45.000 - Rp 65.000"
   labelDimensions: string;     // e.g. "18 cm x 6.5 cm (Full Wrap Jar)"
   packagingType: string;       // e.g. "Jar Kaca Segi Enam (Hexagonal Glass Jar)"
@@ -140,8 +140,8 @@ export interface PackagingLegalAndContent {
   logoReadiness: 'Sudah Ada Siap Pakai' | 'Perlu Redesign' | 'Belum Ada (Dibuatkan Baru)';
   // Strip Approval Formal
   accDate?: string;            // e.g. "2026-11-04"
-  accTalentaSignature?: string;// e.g. "Aldrien A."
-  accClientSignature?: string; // e.g. "Ahmad Fauzi (Owner)"
+  accTalentaSignature?: string;// e.g. "Desainer Kemasan"
+  accClientSignature?: string; // e.g. "Perwakilan Klien"
 }
 
 export type PouchShapeId = 'box-pouch' | 'standup-doypack' | 'tall-gusset';
@@ -229,8 +229,8 @@ export interface MoodNoteItem {
 export interface BriefProject {
   id: string;
   briefNumber: string;         // e.g. "OBEE-2026-001"
-  clientName: string;          // e.g. "Dawana Herbal Indonesia"
-  brandName: string;           // e.g. "Dawana Honey"
+  clientName: string;          // e.g. "CV Rimba Nusantara (Demo)"
+  brandName: string;           // e.g. "Sari Rimba Honey"
   packageName: string;         // e.g. "Full Branding & Foto Produk"
   category: string;            // e.g. "Food & Beverages"
   status: BriefStatus;
@@ -301,14 +301,46 @@ export interface PackagingValueProposition {
   backOfPack: BackOfPackCompliance;
 }
 
+export type BrandProfileFontStyle =
+  | 'modern-sans'
+  | 'editorial-serif'
+  | 'editorial-soft'
+  | 'bold-promo';
+
+export type BrandProfileLayoutStyle =
+  | 'editorial-card'
+  | 'minimal-frame'
+  | 'bold-split';
+
+export interface BrandProfileTargetAudienceV1 {
+  demographics: string;
+  psychographics: string;
+  corePainPoints: string[];
+}
+
+export interface BrandProfileVisualIdentityV1 {
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  textColor: string;
+  fontStyle: BrandProfileFontStyle;
+  layoutStyle: BrandProfileLayoutStyle;
+  logoDataUrl?: string;
+  watermarkHandle?: string;
+  canvaWorkspaceUrl?: string;
+}
+
 export interface BrandBrainProfile {
   profileMode: BrandProfileMode;
+  industryNiche?: string;
+  defaultLanguage?: 'id' | 'en';
   brandSummary: string;
   tagline: string;
   usp: string;
   brandPromise: string;
   coreValues: string[];
   targetAudience: string;
+  targetAudienceDetail?: BrandProfileTargetAudienceV1;
   audiencePainPoints: string[];
   competitors: string[];
   marketDifferentiator: string;
@@ -322,11 +354,18 @@ export interface BrandBrainProfile {
   primaryColors: string[];
   typographyDisplay: string;
   typographyBody: string;
+  visualIdentityV1?: BrandProfileVisualIdentityV1;
   logoReferenceUrl: string | null;
   websiteUrl: string;
   instagramHandle: string;
   packagingVP?: PackagingValueProposition;
   knowledgeDocs: BrandBrainKnowledgeDoc[];
+  /** Field opsional lanjutan dari workflow lintas-tool yang dijaga utuh saat round-trip Export/Import */
+  personalProfile?: Record<string, unknown>;
+  showcaseProjects?: unknown[];
+  characterAssets?: unknown[];
+  valuePropositionArchitecture?: Record<string, unknown>;
+  researchMemory?: Record<string, unknown>;
   updatedAt: string;
 }
 

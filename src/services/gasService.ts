@@ -1,47 +1,80 @@
 import { BriefProject, GasConfig } from '../types';
+import { APP_BRAND } from '../config/appBrand';
 
-export const DEFAULT_SPREADSHEET_ID = '19xwZc-KdbncqukEsPuP_0cXU0tgfAxIGAA7MAEU9qko';
+function readEnvVar(key: string): string {
+  try {
+    const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
+    return typeof env?.[key] === 'string' ? env[key]!.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+export function sanitizeSpreadsheetId(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  // Terima ID langsung atau ekstrak dari URL docs.google.com/spreadsheets/d/<ID>/...
+  const urlMatch = trimmed.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]{10,120})/);
+  const candidate = urlMatch ? urlMatch[1] : trimmed;
+  return /^[a-zA-Z0-9_-]{10,120}$/.test(candidate) ? candidate : '';
+}
+
+export function isValidGasWebAppUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' && parsed.hostname.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export const DEFAULT_SPREADSHEET_ID = sanitizeSpreadsheetId(readEnvVar('VITE_GAS_SPREADSHEET_ID'));
 export const TARGET_SPREADSHEET_ID = DEFAULT_SPREADSHEET_ID;
 
-export const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbzybLaMByw42W01XB9EbaiVx9qhMgHY7YsauRCKHlkCu-Zpfg86nANaqhixhfuTQ22B/exec';
+const envGasUrl = readEnvVar('VITE_GAS_WEBAPP_URL');
+export const DEFAULT_GAS_URL = isValidGasWebAppUrl(envGasUrl) ? envGasUrl : '';
 
 export const DEFAULT_GAS_CONFIG: GasConfig = {
   webAppUrl: DEFAULT_GAS_URL,
   spreadsheetId: DEFAULT_SPREADSHEET_ID,
   lastSyncTime: null,
-  isConnected: true,
-  autoSync: true
+  isConnected: Boolean(DEFAULT_GAS_URL),
+  autoSync: false,
 };
 
 export const STORAGE_KEY_GAS_URL = 'obee_workspace_gas_url';
-export const STORAGE_KEY_BRIEFS = 'obee_workspace_briefs_v2';
-export const STORAGE_KEY_ACTIVE_PROJECT_ID = 'obee_workspace_active_id';
+export const STORAGE_KEY_GAS_SPREADSHEET_ID = 'obee_workspace_gas_spreadsheet_id';
+export const STORAGE_KEY_BRIEFS = 'obee_workspace_briefs_v3';
+export const STORAGE_KEY_ACTIVE_PROJECT_ID = 'obee_workspace_active_id_v3';
 export const STORAGE_KEY_THEME = 'obee_workspace_theme';
 export const STORAGE_KEY_SIDEBAR_COLLAPSED = 'obee_workspace_sidebar_collapsed';
-export const STORAGE_KEY_ACTIVE_USER = 'obee_workspace_active_user';
-
+export const STORAGE_KEY_ACTIVE_USER = 'obee_workspace_active_user_v3';
 
 export async function pingGasEndpoint(url: string): Promise<{ ok: boolean; latency: number; error?: string }> {
   const start = performance.now();
+  if (!isValidGasWebAppUrl(url)) {
+    return { ok: false, latency: 0, error: 'URL Web App harus menggunakan alamat HTTPS yang valid.' };
+  }
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 10000);
     const targetUrl = url.includes('?') ? `${url}&action=ping` : `${url}?action=ping`;
-    
+
     const res = await fetch(targetUrl, {
       method: 'GET',
       redirect: 'follow',
-      signal: controller.signal
+      signal: controller.signal,
     });
-    
+
     clearTimeout(timeoutId);
     const latency = Math.round(performance.now() - start);
 
     if (res.ok) {
       return { ok: true, latency };
-    } else {
-      return { ok: false, latency, error: `HTTP ${res.status}: ${res.statusText}` };
     }
+    return { ok: false, latency, error: `HTTP ${res.status}: ${res.statusText}` };
   } catch (err: unknown) {
     const latency = Math.round(performance.now() - start);
     const errorMessage = err instanceof Error ? err.message : String(err);
@@ -54,14 +87,23 @@ export async function testGasPing(url: string): Promise<{ success: boolean; late
   return {
     success: result.ok,
     latencyMs: result.latency,
-    message: result.ok ? `Koneksi aktif (${result.latency}ms)` : (result.error || 'Koneksi gagal')
+    message: result.ok ? `Koneksi aktif (${result.latency}ms)` : result.error || 'Koneksi gagal',
   };
 }
 
 export async function archiveBriefToGas(
-  url: string, 
-  brief: BriefProject
+  url: string,
+  brief: BriefProject,
+  spreadsheetId?: string
 ): Promise<{ ok: boolean; success: boolean; message: string; row?: number; error?: string }> {
+  if (!isValidGasWebAppUrl(url)) {
+    return {
+      ok: false,
+      success: false,
+      message: 'Endpoint Apps Script belum dikonfigurasi. Data tetap tersimpan aman secara lokal.',
+      error: 'URL Web App tidak valid',
+    };
+  }
   try {
     const payload = {
       action: 'archiveBrief',
@@ -97,48 +139,52 @@ export async function archiveBriefToGas(
           materialStyle: brief.mockupConfig.materialStyle,
           texture: brief.mockupConfig.texture,
           prodName: brief.mockupConfig.prodName,
-          prodTag: brief.mockupConfig.prodTag
-        }
-      }
+          prodTag: brief.mockupConfig.prodTag,
+        },
+      },
     };
 
     const res = await fetch(url, {
       method: 'POST',
       redirect: 'follow',
       headers: {
-        'Content-Type': 'text/plain;charset=utf-8'
+        'Content-Type': 'text/plain;charset=utf-8',
       },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
     });
 
     const json = await res.json();
     const isOk = json.ok ?? true;
+    const sheetSuffix = spreadsheetId ? ` (Sheet: ${spreadsheetId.slice(0, 6)}...${spreadsheetId.slice(-4)})` : '';
     return {
       ok: isOk,
       success: isOk,
       row: json.result?.row,
-      message: isOk 
-        ? `✓ Brief ${brief.briefNumber} berhasil disinkronkan ke Spreadsheet ID: ${DEFAULT_SPREADSHEET_ID}` 
-        : (json.error || 'Gagal menyimpan ke Google Sheets'),
-      error: json.error
+      message: isOk
+        ? `Brief ${brief.briefNumber} berhasil disinkronkan ke Google Sheets${sheetSuffix}`
+        : json.error || 'Gagal menyimpan ke Google Sheets',
+      error: json.error,
     };
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : String(err);
-    return { 
-      ok: false, 
-      success: false, 
-      message: `Gagal sinkronisasi: ${errorMsg}`, 
-      error: errorMsg 
+    return {
+      ok: false,
+      success: false,
+      message: `Gagal sinkronisasi: ${errorMsg}`,
+      error: errorMsg,
     };
   }
 }
 
 export async function updateBriefStatusGas(
-  url: string, 
-  briefId: string, 
-  status: string, 
+  url: string,
+  briefId: string,
+  status: string,
   verifiedBy: string
 ): Promise<{ ok: boolean; error?: string }> {
+  if (!isValidGasWebAppUrl(url)) {
+    return { ok: false, error: 'Endpoint Apps Script belum dikonfigurasi.' };
+  }
   try {
     const payload = {
       action: 'updateStatus',
@@ -146,17 +192,17 @@ export async function updateBriefStatusGas(
         briefId,
         status,
         verifiedBy,
-        verifiedAt: new Date().toISOString()
-      }
+        verifiedAt: new Date().toISOString(),
+      },
     };
 
     const res = await fetch(url, {
       method: 'POST',
       redirect: 'follow',
       headers: {
-        'Content-Type': 'text/plain;charset=utf-8'
+        'Content-Type': 'text/plain;charset=utf-8',
       },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
     });
 
     return await res.json();
@@ -169,19 +215,22 @@ export async function updateBriefStatusInGas(
   url: string,
   briefId: string,
   status: string,
-  notes: string = '',
-  verifiedBy: string = ''
+  notes = '',
+  verifiedBy = ''
 ): Promise<boolean> {
   const res = await updateBriefStatusGas(url, briefId, status, verifiedBy || notes);
   return res.ok;
 }
 
 export async function generatePdfViaGas(
-  url: string, 
-  brief: BriefProject, 
-  mockupImageBase64?: string | null, 
+  url: string,
+  brief: BriefProject,
+  mockupImageBase64?: string | null,
   sceneImageBase64?: string | null
 ): Promise<{ ok: boolean; result?: { pdfBase64: string; fileName: string; slidesUrl: string }; error?: string }> {
+  if (!isValidGasWebAppUrl(url)) {
+    return { ok: false, error: 'Endpoint Apps Script belum dikonfigurasi.' };
+  }
   try {
     const payload = {
       action: 'generatePdf',
@@ -197,66 +246,69 @@ export async function generatePdfViaGas(
           karakterFoto: brief.visualPhoto.character,
           rasioGambar: brief.visualPhoto.ratio,
           gayaCaption: brief.captionStyle,
-          catatan: brief.notes
+          catatan: brief.notes,
         },
         palette: brief.palette,
         fontDisplay: brief.fontDisplay,
         fontBody: brief.fontBody,
         keywords: brief.keywords,
         mockupImageBase64: mockupImageBase64 || null,
-        sceneImageBase64: sceneImageBase64 || null
-      }
+        sceneImageBase64: sceneImageBase64 || null,
+      },
     };
 
     const res = await fetch(url, {
       method: 'POST',
       redirect: 'follow',
       headers: {
-        'Content-Type': 'text/plain;charset=utf-8'
+        'Content-Type': 'text/plain;charset=utf-8',
       },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
     });
 
-    const json = await res.json();
-    return json;
+    return await res.json();
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
 
-export function getStandaloneAppsScriptCode(spreadsheetId: string = DEFAULT_SPREADSHEET_ID): string {
+export function getStandaloneAppsScriptCode(spreadsheetId = ''): string {
+  const safeSheetId = sanitizeSpreadsheetId(spreadsheetId) || 'MASUKKAN_SPREADSHEET_ID_ANDA';
+  const brandName = APP_BRAND.appName;
+  const fullTitle = `${APP_BRAND.appName} — ${APP_BRAND.productSubtitle}`;
+  const accentHex = APP_BRAND.accentColor.replace('#', '').toUpperCase();
+  const codePrefix = APP_BRAND.projectCodePrefix;
+
   return `/**
  * ============================================================================
- * obeecreatives — Logo & Packaging Toolkit — Standalone REST Backend
+ * ${fullTitle} — Standalone REST Backend
  * ============================================================================
- * Dibuat khusus untuk arsitektur Standalone Apps Script (script.google.com).
- * Terhubung ke Spreadsheet target secara presisi tanpa ketergantungan container.
+ * Template Google Apps Script mandiri (opsional) untuk sinkronisasi Spreadsheet
+ * dan ekspor Google Slides pada workspace Anda sendiri.
  *
- * SPREADSHEET ID : ${spreadsheetId}
+ * SPREADSHEET ID : ${safeSheetId}
  * TAB NAME       : Briefs
- * FOLDER DRIVE   : obeecreatives / Packaging Guidelines
- * DEVELOPED BY   : Lalu Mahendra & obeecreatives Engineering
+ * FOLDER DRIVE   : ${brandName} — Packaging Guidelines
  * ============================================================================
  */
 
-const SPREADSHEET_ID = '${spreadsheetId}';
+const SPREADSHEET_ID = '${safeSheetId}';
 const SHEET_NAME = 'Briefs';
-const PROJECT_NAME = 'obeecreatives — Logo & Packaging Toolkit';
-const DRIVE_FOLDER_NAME = 'obeecreatives — Packaging Guidelines';
-const PDF_FOOTER_TEXT = 'obeecreatives — All Rights Reserved';
+const PROJECT_NAME = '${fullTitle}';
+const DRIVE_FOLDER_NAME = '${brandName} — Packaging Guidelines';
+const PDF_FOOTER_TEXT = '${APP_BRAND.copyrightLabel}';
 
 /* ============================== REST API ROUTER ============================== */
 
 function doGet(e) {
   try {
     const action = (e && e.parameter && e.parameter.action) || 'ping';
-    
+
     if (action === 'ping') {
       return jsonResponse_({
         ok: true,
         status: 'online',
         timestamp: new Date().toISOString(),
-        spreadsheetId: SPREADSHEET_ID,
         service: PROJECT_NAME
       });
     }
@@ -288,8 +340,8 @@ function doGet(e) {
 function doPost(e) {
   var lock = LockService.getScriptLock();
   try {
-    lock.waitLock(15000); // Mencegah race condition antar desainer/staf
-    
+    lock.waitLock(15000);
+
     var body = JSON.parse(e.postData.contents);
     var action = body.action;
     var result;
@@ -373,7 +425,7 @@ function archiveBrief_(data) {
   var t = data.targetMarket || {};
   var v = data.visualPhoto || {};
   var m = data.mockupConfig || {};
-  var briefId = data.briefId || ('OBEE-' + new Date().getFullYear() + '-' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'MMdd-HHmm'));
+  var briefId = data.briefId || ('${codePrefix}-' + new Date().getFullYear() + '-' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'MMdd-HHmm'));
 
   var allData = sheet.getDataRange().getValues();
   var existingRow = -1;
@@ -421,17 +473,16 @@ function archiveBrief_(data) {
   if (existingRow > 0) {
     sheet.getRange(existingRow, 1, 1, rowValues.length).setValues([rowValues]);
     return { briefId: briefId, row: existingRow, updated: true };
-  } else {
-    sheet.appendRow(rowValues);
-    return { briefId: briefId, row: sheet.getLastRow(), updated: false };
   }
+  sheet.appendRow(rowValues);
+  return { briefId: briefId, row: sheet.getLastRow(), updated: false };
 }
 
 function updateStatus_(data) {
   var sheet = getSheet_();
   var briefId = String(data.briefId);
   var allData = sheet.getDataRange().getValues();
-  
+
   for (var i = 1; i < allData.length; i++) {
     if (String(allData[i][0]) === briefId) {
       sheet.getRange(i + 1, 7).setValue(data.status);
@@ -455,7 +506,7 @@ function getTargetDriveFolder_() {
 function generateGuidelinePdf_(data) {
   var brief = data.brief || {};
   var productName = (brief.productName || 'Brand').replace(/[^a-zA-Z0-9 ]/g, '').trim();
-  var deckName = 'obeecreatives — ' + productName + ' Visual Guideline (' +
+  var deckName = '${brandName} — ' + productName + ' Visual Guideline (' +
     Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm') + ')';
 
   var folder = getTargetDriveFolder_();
@@ -501,7 +552,7 @@ function generateGuidelinePdf_(data) {
 
   return {
     pdfBase64: pdfBase64,
-    fileName: 'obeecreatives-Guideline-' + productName.replace(/\\s+/g, '-') + '.pdf',
+    fileName: '${brandName}-Guideline-' + productName.replace(/\\s+/g, '-') + '.pdf',
     slidesUrl: 'https://docs.google.com/presentation/d/' + fileId + '/edit'
   };
 }
@@ -517,9 +568,9 @@ function buildCoverSlide_(slide, data, ctx) {
   slide.getShapes().forEach(function(sh) { sh.remove(); });
   slide.getBackground().setSolidFill('0D0D0D');
 
-  var tag = slide.insertTextBox('OBEECREATIVES • CREATIVE AGENCY OS', 40, ctx.pageH / 2 - 80, ctx.pageW - 80, 24);
+  var tag = slide.insertTextBox('${brandName} • ${APP_BRAND.productSubtitle}', 40, ctx.pageH / 2 - 80, ctx.pageW - 80, 24);
   var tagText = tag.getText();
-  tagText.getTextStyle().setFontSize(10).setForegroundColor('E31E2B').setBold(true).setFontFamily('Arial');
+  tagText.getTextStyle().setFontSize(10).setForegroundColor('${accentHex}').setBold(true).setFontFamily('Arial');
   tagText.getParagraphStyle().setParagraphAlignment(SlidesApp.ParagraphAlignment.CENTER);
 
   var title = slide.insertTextBox('VISUAL IDENTITY & PACKAGING GUIDELINE', 40, ctx.pageH / 2 - 50, ctx.pageW - 80, 50);
@@ -532,7 +583,7 @@ function buildCoverSlide_(slide, data, ctx) {
   trSub.getTextStyle().setFontSize(15).setForegroundColor('FFFFFF').setFontFamily('Arial');
   trSub.getParagraphStyle().setParagraphAlignment(SlidesApp.ParagraphAlignment.CENTER);
 
-  var meta = slide.insertTextBox('Disusun oleh obeecreatives • ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'd MMMM yyyy'), 40, ctx.pageH / 2 + 40, ctx.pageW - 80, 20);
+  var meta = slide.insertTextBox('Disusun oleh ${brandName} • ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'd MMMM yyyy'), 40, ctx.pageH / 2 + 40, ctx.pageW - 80, 20);
   var trMeta = meta.getText();
   trMeta.getTextStyle().setFontSize(9).setForegroundColor('888888').setFontFamily('Arial');
   trMeta.getParagraphStyle().setParagraphAlignment(SlidesApp.ParagraphAlignment.CENTER);

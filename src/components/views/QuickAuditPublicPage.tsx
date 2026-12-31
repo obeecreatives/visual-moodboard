@@ -15,6 +15,7 @@ import {
   runQuickAuditAnalysis,
   verifyQuickAuditCode,
 } from '../../services/brandAiService';
+import { APP_BRAND } from '../../config/appBrand';
 import {
   AlertTriangle,
   ArrowRight,
@@ -76,7 +77,7 @@ function sanitizeDigits(value: string): string {
 }
 
 function sanitizeInstagramHandle(value: string): string {
-  return value.replace(/^@+/, '').replace(/[^a-zA-Z0-9._]/g, '').slice(0, 40) || 'obeecreatives';
+  return value.replace(/^@+/, '').replace(/[^a-zA-Z0-9._]/g, '').slice(0, 40) || APP_BRAND.instagramHandle;
 }
 
 function buildWhatsAppUrl(phoneDigits: string, message: string): string {
@@ -254,7 +255,7 @@ export const QuickAuditPublicPage: React.FC = () => {
     const hadDark = document.documentElement.classList.contains('dark');
     document.documentElement.classList.remove('dark');
     const prevTitle = document.title;
-    document.title = 'Quick Audit Kemasan & Poster — obeecreatives';
+    document.title = `Quick Audit Kemasan & Poster — ${APP_BRAND.appName}`;
     return () => {
       document.title = prevTitle;
       if (hadDark) {
@@ -426,7 +427,7 @@ export const QuickAuditPublicPage: React.FC = () => {
       packageName: 'Quick Audit Kemasan & Poster',
       category: QUICK_CHANNELS.find(c => c.id === channel)?.label || 'Kemasan & Poster',
       status: 'draft',
-      creatorName: 'obeecreatives',
+      creatorName: APP_BRAND.appName,
       createdAt: nowIso,
       updatedAt: nowIso,
       personality: {
@@ -516,18 +517,18 @@ export const QuickAuditPublicPage: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const whatsappNumber = config?.whatsappNumber || '';
-  const instagramHandle = config?.instagramHandle || 'obeecreatives';
+  const whatsappNumber = config?.whatsappNumber || APP_BRAND.whatsappNumber;
+  const instagramHandle = config?.instagramHandle || APP_BRAND.instagramHandle;
 
   const waConsultMessage = useMemo(() => {
     if (auditResult) {
-      return `Halo obeecreatives, saya baru saja mencoba Quick Audit untuk "${auditResult.assetTitle}" (Skor Visual ${auditResult.visualConsistencyScore ?? auditResult.overallScore}/100, Skor Silent Selling ${auditResult.silentSellingScore ?? auditResult.overallScore}/100). Boleh konsultasi untuk perbaikan desain atau audit lengkap berbasis Brand Brain?`;
+      return `Halo ${APP_BRAND.appName}, saya baru saja mencoba Quick Audit untuk "${auditResult.assetTitle}" (Skor Visual ${auditResult.visualConsistencyScore ?? auditResult.overallScore}/100, Skor Silent Selling ${auditResult.silentSellingScore ?? auditResult.overallScore}/100). Boleh konsultasi untuk perbaikan desain atau audit lengkap berbasis Brand Brain?`;
     }
-    return 'Halo obeecreatives, saya tertarik dengan Quick Audit Kemasan & Poster serta layanan audit lengkap berbasis Brand Brain. Boleh info lebih lanjut?';
+    return `Halo ${APP_BRAND.appName}, saya tertarik dengan Quick Audit Kemasan & Poster serta layanan audit lengkap berbasis Brand Brain. Boleh info lebih lanjut?`;
   }, [auditResult]);
 
   const waWaitlistMessage =
-    'Halo obeecreatives, kuota Quick Audit batch saat ini penuh. Saya ingin mendaftar antrean untuk batch berikutnya.';
+    `Halo ${APP_BRAND.appName}, kuota Quick Audit batch saat ini penuh. Saya ingin mendaftar antrean untuk batch berikutnya.`;
 
   const waConsultHref = buildWhatsAppUrl(whatsappNumber, waConsultMessage);
   const waWaitlistHref = buildWhatsAppUrl(whatsappNumber, waWaitlistMessage);
@@ -550,7 +551,10 @@ export const QuickAuditPublicPage: React.FC = () => {
             href="#top"
             className="text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
           >
-            obee<span className="text-[#E31E2B]">creatives</span>
+            {APP_BRAND.wordmarkPrefix}
+            {APP_BRAND.wordmarkSuffix && (
+              <span style={{ color: APP_BRAND.accentColor }}>{APP_BRAND.wordmarkSuffix}</span>
+            )}
           </a>
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
@@ -1020,7 +1024,7 @@ export const QuickAuditPublicPage: React.FC = () => {
                       maxLength={120}
                       value={productName}
                       onChange={e => setProductName(e.target.value)}
-                      placeholder="Contoh: Cuka Apel Albariqi / Kopi Susu Nusantara"
+                      placeholder="Contoh: Sari Rimba Honey / Kopi Susu Nusantara"
                       className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#E31E2B] focus:outline-none focus:ring-2 focus:ring-[#E31E2B]/15"
                     />
                   </div>
@@ -1593,7 +1597,7 @@ export const QuickAuditPublicPage: React.FC = () => {
               Ingin Hasil Audit Ini Langsung Diterapkan ke Desain Kemasan &amp; Brand Anda?
             </h2>
             <p className="mt-2 text-sm text-slate-300 leading-relaxed">
-              Tim obeecreatives membantu menyusun Brand Brain lengkap, merombak tata letak kemasan
+              Tim {APP_BRAND.appName} membantu menyusun Brand Brain lengkap, merombak tata letak kemasan
               agar lebih kuat di rak dan marketplace, hingga menyiapkan file siap cetak.
             </p>
           </div>
@@ -1625,7 +1629,7 @@ export const QuickAuditPublicPage: React.FC = () => {
       <footer className="border-t border-slate-200 bg-white mt-12">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
           <span>
-            © {new Date().getFullYear()} <strong className="font-semibold text-slate-800">obeecreatives</strong> · Brand &amp; Packaging Studio
+            © {new Date().getFullYear()} <strong className="font-semibold text-slate-800">{APP_BRAND.appName}</strong> · {APP_BRAND.productSubtitle}
           </span>
           <div className="flex items-center gap-5">
             <a

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { APP_BRAND } from '../../config/appBrand';
 import { 
   Plus, 
   Search, 
@@ -20,6 +21,34 @@ import {
 } from 'lucide-react';
 import { BriefProject, BriefStatus, PackagingShapeKey } from '../../types';
 import { SHAPE_LABELS } from '../../data/shapes';
+
+const DEFAULT_BRIEF_PALETTE_SIGNATURE = '#0d0d0d,#e31e2b,#ffffff,#f0f0ee,#6c6c72';
+
+function resolveCardPalette(brief: BriefProject): string[] {
+  const brainColors = Array.isArray(brief.brandBrain?.primaryColors)
+    ? brief.brandBrain.primaryColors.filter(c => typeof c === 'string' && c.trim().length > 0)
+    : [];
+  if (brainColors.length > 0) {
+    return brainColors;
+  }
+
+  const basePalette = Array.isArray(brief.palette)
+    ? brief.palette.filter(c => typeof c === 'string' && c.trim().length > 0)
+    : [];
+  const isGenericDefault =
+    basePalette.map(c => c.trim().toLowerCase()).join(',') === DEFAULT_BRIEF_PALETTE_SIGNATURE;
+
+  if (isGenericDefault) {
+    const latestAuditColors = Array.isArray(brief.brandAudits?.[0]?.detectedColors)
+      ? brief.brandAudits[0].detectedColors.filter(c => typeof c === 'string' && c.trim().length > 0)
+      : [];
+    if (latestAuditColors.length > 0) {
+      return latestAuditColors;
+    }
+  }
+
+  return basePalette;
+}
 
 interface PipelineViewProps {
   briefs: BriefProject[];
@@ -216,7 +245,7 @@ export const PipelineView: React.FC<PipelineViewProps> = ({
           <div className="mt-2 text-2xl font-bold font-display text-blue-400">
             {briefs.filter(b => b.status === 'review_internal').length}
           </div>
-          <div className="mt-1 text-[10px] text-slate-400">Tim kreatif obeecreatives</div>
+          <div className="mt-1 text-[10px] text-slate-400">Tim kreatif {APP_BRAND.appName}</div>
         </div>
 
         <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
@@ -299,12 +328,12 @@ export const PipelineView: React.FC<PipelineViewProps> = ({
                           </span>
                         </div>
 
-                        {/* Color swatches strip */}
+                        {/* Color swatches strip (auto-synced with Brand Brain / Brand Audit palette) */}
                         <div className="flex items-center gap-1 mb-3">
-                          {b.palette.slice(0, 5).map((hex, idx) => (
+                          {resolveCardPalette(b).slice(0, 5).map((hex, idx) => (
                             <span
-                              key={idx}
-                              className="h-3.5 w-3.5 rounded-full border border-black/20"
+                              key={`${hex}-${idx}`}
+                              className="h-3.5 w-3.5 rounded-full border border-white/20"
                               style={{ backgroundColor: hex }}
                               title={hex}
                             />
@@ -405,7 +434,7 @@ export const PipelineView: React.FC<PipelineViewProps> = ({
               Buat Brief Packaging Baru
             </h3>
             <p className="text-xs text-slate-400 mb-5">
-              Inisiasi proyek visual identity &amp; kemasan baru untuk klien obeecreatives.
+              Inisiasi proyek visual identity &amp; kemasan baru untuk klien {APP_BRAND.appName}.
             </p>
 
             <form onSubmit={handleCreateSubmit} className="space-y-4">

@@ -1,6 +1,7 @@
 import React from 'react';
 import { BriefProject, PackagingLegalAndContent } from '../../types';
-import { Printer, Download, X } from 'lucide-react';
+import { APP_BRAND } from '../../config/appBrand';
+import { Printer, X } from 'lucide-react';
 
 interface OfficialDesignBriefSheetProps {
   isOpen: boolean;
@@ -16,31 +17,31 @@ export const OfficialDesignBriefSheet: React.FC<OfficialDesignBriefSheetProps> =
   if (!isOpen) return null;
 
   const spec: PackagingLegalAndContent = brief.packagingSpec || {
-    talentaName: brief.creatorName || 'Aldrien Andriansyah',
-    mentorName: 'Lalu Mahendra (obeecreatives)',
-    businessName: brief.clientName || 'CV Usaha Bersama',
-    phone: '0812-3456-7890',
+    talentaName: brief.creatorName || 'Desainer Kemasan',
+    mentorName: `Creative Director (${APP_BRAND.appName})`,
+    businessName: brief.clientName || 'Nama Usaha / Klien',
+    phone: '-',
     productName: brief.brandName || 'Nama Produk',
-    pirtNumber: 'P-IRT 2095201010892-28',
-    halalNumber: 'ID52110001892340623',
-    bpomNumber: 'BPOM RI MD 867031002891',
-    producedIn: 'Lombok, Nusa Tenggara Barat - Indonesia',
-    tagline: 'Murni dari Hutan Alami Tropis',
-    netto: '350 Gram (Netto)',
-    nutritionFacts: 'Takaran Saji 1 sdm (15g): Energi 45 kkal, Gula Alami 12g, Lemak 0g',
-    ingredients: '100% Madu Hutan Alami (Pure Natural Honey)',
-    productPhotoRef: 'Foto jar botol kaca madu 350g dengan sendok kayu tetesan',
-    socialMedia: '@dawanahoney · www.dawana.id',
-    targetMarketDesc: 'Keluarga modern & konsumen peduli kesehatan alami usia 25-45 tahun',
-    priceRange: 'Rp 65.000 - Rp 85.000',
-    labelDimensions: '19.5 cm x 7.2 cm (Full Wrap Body)',
-    packagingType: 'Glass Jar Hexagonal dengan Tutup Metal Gold',
-    colorNotes: 'Warm Honey Gold, Forest Green, Emas Foil',
-    labelMaterial: 'Stiker Vinyl Matte Waterproof + Hot Stamp Foil Emas',
+    pirtNumber: '[Wajib Verifikasi Klien]',
+    halalNumber: '[Wajib Verifikasi Klien]',
+    bpomNumber: '[Wajib Verifikasi Klien]',
+    producedIn: 'Indonesia',
+    tagline: brief.brandBrain?.tagline || '-',
+    netto: '[Wajib Verifikasi Klien]',
+    nutritionFacts: '-',
+    ingredients: '-',
+    productPhotoRef: '-',
+    socialMedia: brief.brandBrain?.instagramHandle || '-',
+    targetMarketDesc: brief.brandBrain?.targetAudience || '-',
+    priceRange: '-',
+    labelDimensions: '-',
+    packagingType: '-',
+    colorNotes: (brief.palette || []).join(', '),
+    labelMaterial: '-',
     logoReadiness: 'Sudah Ada Siap Pakai',
-    accDate: '2026-11-04',
-    accTalentaSignature: 'Aldrien A.',
-    accClientSignature: 'Bpk. Hendro (Owner)'
+    accDate: new Date().toISOString().slice(0, 10),
+    accTalentaSignature: brief.creatorName || 'Desainer Kemasan',
+    accClientSignature: 'Perwakilan Klien'
   };
 
   const p = brief.personality;
@@ -119,7 +120,7 @@ export const OfficialDesignBriefSheet: React.FC<OfficialDesignBriefSheetProps> =
                     NAMA MENTOR
                   </div>
                   <div className="flex-1 border-b-2 border-[#1e2b58] text-xs font-semibold text-[#1e2b58] px-2 py-0.5 truncate">
-                    {spec.mentorName || 'Lalu Mahendra (obeecreatives)'}
+                    {spec.mentorName || `Creative Director (${APP_BRAND.appName})`}
                   </div>
                 </div>
               </div>

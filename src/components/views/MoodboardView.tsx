@@ -5,6 +5,7 @@ import {
   MoodNoteItem
 } from '../../types';
 import { PRESETS } from '../../data/presets';
+import { APP_BRAND } from '../../config/appBrand';
 import { hexToHSL, generatePalette } from '../../data/shapes';
 import { 
   createDefaultMoodNotes,
@@ -390,8 +391,8 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
           {/* Board Header */}
           <div className="flex items-start justify-between border-b border-slate-200 pb-4 mb-5">
             <div>
-              <span className="text-[10px] font-bold text-red-600 uppercase tracking-widest font-mono">
-                OBEECREATIVES • MOOD &amp; COLOR SYSTEM
+              <span className="text-[10px] font-bold text-red-600 tracking-widest font-mono">
+                {APP_BRAND.appName} • MOOD &amp; COLOR SYSTEM
               </span>
               <h2 className="text-2xl font-bold font-display text-slate-950 mt-0.5">
                 {brief.brandName || 'Brand Visual Moodboard'}
@@ -402,7 +403,8 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
             </div>
             <div className="text-right">
               <span className="font-display font-bold text-sm tracking-tight text-slate-900">
-                obee<span className="text-red-600">creatives</span>
+                {APP_BRAND.wordmarkPrefix}
+                {APP_BRAND.wordmarkSuffix && <span className="text-red-600">{APP_BRAND.wordmarkSuffix}</span>}
               </span>
               <p className="text-[9px] uppercase tracking-wider text-slate-400 font-mono">
                 PALETTE SHEET

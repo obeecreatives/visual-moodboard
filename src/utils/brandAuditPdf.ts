@@ -6,6 +6,7 @@ import {
   VpTestVerdict,
 } from '../types';
 import { AUDIT_CHANNEL_MAP } from './brandBrainDefaults';
+import { APP_BRAND } from '../config/appBrand';
 
 type RGB = [number, number, number];
 
@@ -184,7 +185,7 @@ function drawHeaderBanner(
     pdfSafeText(
       subtitleExtra
         ? `${subtitleExtra}  |  Tanggal cetak: ${dateStr}`
-        : `Tanggal cetak: ${dateStr}  |  obeecreatives Packaging OS`
+        : `Tanggal cetak: ${dateStr}  |  ${APP_BRAND.appName} — ${APP_BRAND.productSubtitle}`
     ),
     margin,
     28
@@ -208,7 +209,7 @@ function addFootersToAllPages(doc: jsPDF, brief: BriefProject): void {
     doc.setFontSize(8.5);
     doc.setTextColor(...COLOR_SLATE_500);
     doc.text(
-      pdfSafeText(`obeecreatives | ${brief.brandName} (${brief.briefNumber})`),
+      pdfSafeText(`${APP_BRAND.appName} | ${brief.brandName} (${brief.briefNumber})`),
       margin,
       pageHeight - 7
     );

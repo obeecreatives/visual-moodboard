@@ -1,6 +1,77 @@
-import { BriefProject, UserProfile } from '../types';
+import { BriefProject, PackagingShapeKey, UserProfile } from '../types';
 
-export interface DesignPreset {
+export const PERSONALITY_PAIRS = [
+  { key: 'ekonomisMewah', left: 'Ekonomis', right: 'Mewah' },
+  { key: 'feminimMaskulin', left: 'Feminim', right: 'Maskulin' },
+  { key: 'tradisionalModern', left: 'Tradisional', right: 'Modern' },
+  { key: 'simpleRumit', left: 'Simple', right: 'Rumit' },
+  { key: 'monoFullcolor', left: 'Monochrome', right: 'Full Color' },
+  { key: 'anakDewasa', left: 'Anak', right: 'Dewasa' },
+  { key: 'funSerius', left: 'Fun', right: 'Serius' }
+] as const;
+
+export const LOOK_AND_FEEL_OPTIONS = [
+  'Minimalist', 'Feminim', 'Maskulin', 'Modern', 'Elegan',
+  'Mewah', 'Futuristik', 'Playful', 'Organik', 'Heritage',
+  'Premium', 'Clean'
+];
+export const LOOKFEEL_TAGS = LOOK_AND_FEEL_OPTIONS;
+
+export const LOGO_TYPES = ['Logotype', 'Logogram', 'Kombinasi', 'Inisial / Monogram', 'Emblem'];
+export const ICON_SHAPES = ['Abstrak', 'Natural / Organik', 'Geometris', 'Maskot / Karakter', 'Simbol Produk'];
+export const PHOTO_CHARACTERS = ['Low Key', 'High Key', 'Normal', 'Moody / Dramatic', 'Clean Minimalist'] as const;
+export const PHOTO_RATIOS = ['Square 1:1', 'Landscape 16:9', 'Potrait 4:3', 'Story / Reels 9:16'] as const;
+export const PACKAGING_CATEGORIES = [
+  'Food & Beverages',
+  'Skincare & Beauty',
+  'Fashion & Apparel',
+  'Herbal & Wellness',
+  'Coffee & Roastery',
+  'Snack & Confectionery',
+  'Corporate Merchandise'
+];
+
+export const SHAPE_LABELS: Record<PackagingShapeKey, { name: string; label: string; category: string; desc: string }> = {
+  box: { name: 'Kotak Karton Box (Folding Box)', label: 'Kotak Karton Box', category: 'Rigid & Cartons', desc: 'Kotak kardus standar untuk produk pangan, kosmetik, obat' },
+  pouch: { name: 'Standing Pouch Standar', label: 'Standing Pouch', category: 'Flexible Pouches', desc: 'Kemasan fleksibel berdiri untuk kopi, snack, teh' },
+  bottle: { name: 'Botol Kaca Minuman & Madu', label: 'Botol Kaca', category: 'Bottles & Jars', desc: 'Botol minuman dingin, sirup, madu, kombucha' },
+  jar: { name: 'Jar Kaca / Pot Kosmetik', label: 'Jar Kosmetik', category: 'Bottles & Jars', desc: 'Wadah krim wajah, selai, sambal premium, lilin' },
+  tube: { name: 'Tube Krim & Lotion', label: 'Tube Lotion', category: 'Tubes', desc: 'Kemasan facial wash, sunblock, hand cream, odol' },
+  paperbag: { name: 'Paper Bag Butik / Tali', label: 'Paper Bag Butik', category: 'Shopping Bags', desc: 'Tas belanja kertas premium untuk fashion & oleh-oleh' },
+  kraftbag: { name: 'Kraft Paper Bag Polos', label: 'Kraft Paper Bag', category: 'Shopping Bags', desc: 'Tas kertas coklat ramah lingkungan untuk bakery/kopi' },
+  giftbox: { name: 'Hardbox / Rigid Gift Box', label: 'Rigid Gift Box', category: 'Rigid & Cartons', desc: 'Kotak kado tutup terpisah untuk hampers & luxury goods' },
+  mailerbox: { name: 'Corrugated Mailer Box', label: 'Mailer Box', category: 'Shipping & E-Com', desc: 'Kotak pengiriman paket online & unboxing e-commerce' },
+  canister: { name: 'Tabung Kaleng / Paper Canister', label: 'Paper Canister', category: 'Cylinders', desc: 'Tabung silinder teh premium, keripik, kopi bubuk' },
+  standpouch: { name: 'Standing Pouch Window', label: 'Pouch Window', category: 'Flexible Pouches', desc: 'Pouch berdiri dengan jendela transparan melihat isi' },
+  flowbag: { name: 'Gusset Coffee Bag / Flow Bag', label: 'Gusset Bag', category: 'Flexible Pouches', desc: 'Kemasan biji kopi sangrai atau camilan bervolume' },
+  zipperpouch: { name: 'Pouch Zipper Klip (Resealable Doypack)', label: 'Zipper Doypack', category: 'Flexible Pouches', desc: 'Pouch kedap udara dengan penutup klip ulang' },
+  gabletop: { name: 'Gable Top Carton (Susu/Jus)', label: 'Gable Top', category: 'Beverage Cartons', desc: 'Karton atap lancip untuk susu segar, jus, yogurt' },
+  handlebag: { name: 'Takeaway Carrier / Handle Bag', label: 'Handle Bag', category: 'Shopping Bags', desc: 'Kemasan jinjing makanan ringan & kopi kekinian' },
+  sachet: { name: 'Sachet Sachet / Sample Pack', label: 'Sachet Pack', category: 'Flexible Pouches', desc: 'Kemasan sekali pakai untuk masker, bubuk minuman, saus' },
+  flatpillow: { name: 'Pillow Pack / Snack Bag', label: 'Pillow Pack', category: 'Flexible Pouches', desc: 'Kemasan bantal untuk keripik, permen, biskuit' }
+};
+
+export const FONT_PAIRINGS = [
+  { id: 'modern-geo', name: 'Modern Geometric', display: 'Space Grotesk', body: 'Inter', mood: 'Clean, Tech, Contemporary' },
+  { id: 'luxury-serif', name: 'Editorial Luxury', display: 'Playfair Display', body: 'Plus Jakarta Sans', mood: 'Mewah, Elegan, Klasik' },
+  { id: 'bold-impact', name: 'Bold Retail Impact', display: 'Syne', body: 'Inter', mood: 'Berani, Enerjik, Distro' },
+  { id: 'clean-minimal', name: 'Swiss Minimalist', display: 'Inter', body: 'Inter', mood: 'Fungsional, Netral, Medis' },
+  { id: 'craft-organic', name: 'Craft & Heritage', display: 'DM Serif Display', body: 'Plus Jakarta Sans', mood: 'Organik, UMKM Naik Kelas, Hangat' },
+  { id: 'playful-pop', name: 'Playful & Friendly', display: 'Fredoka', body: 'Plus Jakarta Sans', mood: 'Ceria, Anak Muda, F&B Ringan' }
+];
+
+export const PALETTE_PRESETS = [
+  { name: 'Editorial Crimson (Default)', colors: ['#0d0d0d', '#e31e2b', '#f8f9fa', '#334155', '#94a3b8'] },
+  { name: 'Organic Honey & Kraft', colors: ['#3d2b1f', '#d97706', '#f59e0b', '#fef3c7', '#fffbeb'] },
+  { name: 'Botanical Skincare', colors: ['#1b4332', '#40916c', '#95d5b2', '#d8f3dc', '#ffffff'] },
+  { name: 'Luxury Gold & Noir', colors: ['#0a0a0a', '#262626', '#d4af37', '#f5e1a4', '#fafafa'] },
+  { name: 'Matcha & Cream', colors: ['#2d3a2d', '#5c7c54', '#a3b18a', '#dad7cd', '#f4f1de'] },
+  { name: 'Vibrant Snack Pop', colors: ['#ff4d24', '#ffb703', '#2ec4b6', '#011627', '#ffffff'] },
+  { name: 'Coastal Pastel', colors: ['#1d3557', '#457b9d', '#a8dadc', '#f1faee', '#e63946'] },
+  { name: 'Coffee Roastery Earth', colors: ['#2b1b17', '#6f4e37', '#a67b5b', '#e6ccb2', '#f8f4f0'] }
+];
+
+export interface DesignPresetItem {
   label: string;
   palette: string[];
   fontDisplay: string;
@@ -8,136 +79,102 @@ export interface DesignPreset {
   keywords: string[];
 }
 
-export const PRESETS: Record<string, DesignPreset> = {
-
+export const DESIGN_PRESETS: Record<string, DesignPresetItem> = {
   natural: {
-    label: 'Natural & Organik',
-    palette: ['#2F3B25', '#6B7A4A', '#8C5E3C', '#C9B896', '#EDE6D6'],
-    fontDisplay: 'Space Grotesk',
-    fontBody: 'Inter',
-    keywords: ['organik', 'earthy', 'kraft paper', 'tenang', 'hand-drawn', 'sustainable']
+    label: 'Natural & Organic Craft',
+    palette: ['#2F3B25', '#6B7A4A', '#C9A24B', '#EDE6D6', '#FFFFFF'],
+    fontDisplay: 'DM Serif Display',
+    fontBody: 'Plus Jakarta Sans',
+    keywords: ['natural', 'organic', 'artisan', 'warm', 'authentic'],
   },
   luxury: {
-    label: 'Minimalis Mewah (Gold & Dark)',
-    palette: ['#141414', '#5C564C', '#8A8378', '#C9A24B', '#F5F1E8'],
-    fontDisplay: 'Space Grotesk',
-    fontBody: 'Inter',
-    keywords: ['elegan', 'premium', 'emas', 'clean', 'eksklusif', 'sophisticated']
-  },
-  bold: {
-    label: 'Berani obeecreatives',
-    palette: ['#0d0d0d', '#e31e2b', '#ffffff', '#f0f0ee', '#6c6c72'],
-    fontDisplay: 'Space Grotesk',
-    fontBody: 'JetBrains Mono',
-    keywords: ['berani', 'kontras', 'modern', 'editorial', 'clean', 'impactful']
-  },
-  rustic: {
-    label: 'Rustic Craft & Artisan',
-    palette: ['#3E2A1E', '#7A4B32', '#B98554', '#E7C9A3', '#F1E4CE'],
-    fontDisplay: 'Space Grotesk',
-    fontBody: 'JetBrains Mono',
-    keywords: ['artisan', 'tradisional', 'hangat', 'kraft', 'otentik', 'heritage']
+    label: 'Editorial Luxury & Gold',
+    palette: ['#0D0D0D', '#262626', '#D4AF37', '#F5E1A4', '#FAFAFA'],
+    fontDisplay: 'Playfair Display',
+    fontBody: 'Plus Jakarta Sans',
+    keywords: ['luxury', 'refined', 'timeless', 'premium', 'prestige'],
   },
   modern: {
-    label: 'Modern Tech & Clean Blue',
-    palette: ['#0D1B2A', '#1E3A8A', '#3B82F6', '#93C5FD', '#F8FAFC'],
+    label: 'Modern Bold Retail',
+    palette: ['#0D0D0D', '#E31E2B', '#F8F9FA', '#334155', '#94A3B8'],
     fontDisplay: 'Space Grotesk',
     fontBody: 'Inter',
-    keywords: ['minimalis', 'futuristik', 'presisi', 'tech', 'clean', 'percaya diri']
+    keywords: ['modern', 'bold', 'clean', 'confident', 'sharp'],
   },
-  vibrant: {
-    label: 'Vibrant & Playful F&B',
-    palette: ['#FF5E36', '#FFAA00', '#2EC4B6', '#011627', '#FDFFFC'],
+  playful: {
+    label: 'Vibrant Snack & Youth',
+    palette: ['#FF4D24', '#FFB703', '#2EC4B6', '#011627', '#FFFFFF'],
+    fontDisplay: 'Syne',
+    fontBody: 'Inter',
+    keywords: ['playful', 'crunchy', 'energetic', 'fresh', 'fun'],
+  },
+  botanical: {
+    label: 'Botanical Skincare Minimal',
+    palette: ['#1B4332', '#40916C', '#95D5B2', '#D8F3DC', '#FFFFFF'],
+    fontDisplay: 'Playfair Display',
+    fontBody: 'Inter',
+    keywords: ['clean beauty', 'calm', 'botanical', 'gentle', 'pure'],
+  },
+  coffee: {
+    label: 'Coffee Roastery Earth',
+    palette: ['#2B1B17', '#6F4E37', '#A67B5B', '#E6CCB2', '#F8F4F0'],
     fontDisplay: 'Space Grotesk',
     fontBody: 'Inter',
-    keywords: ['playful', 'fresh', 'eye-catching', 'youthful', 'fun', 'tasty']
-  }
+    keywords: ['roasted', 'craft', 'specialty', 'earthy', 'rich'],
+  },
 };
 
-export const PERSONALITY_PAIRS = [
-  { key: 'ekonomisMewah', left: 'Ekonomis / Terjangkau', right: 'Mewah / Premium' },
-  { key: 'feminimMaskulin', left: 'Feminim / Lembut', right: 'Maskulin / Tegas' },
-  { key: 'tradisionalModern', left: 'Tradisional / Etnik', right: 'Modern / Kontemporer' },
-  { key: 'simpleRumit', left: 'Simple / Minimalis', right: 'Detail / Kompleks' },
-  { key: 'monoFullcolor', left: 'Monokrom / Tenang', right: 'Full Color / Semarak' },
-  { key: 'anakDewasa', left: 'Anak-Anak / Remaja', right: 'Dewasa / Mapan' },
-  { key: 'funSerius', left: 'Fun / Santai', right: 'Serius / Formal' }
-] as const;
+export const PRESETS = DESIGN_PRESETS;
 
-export const LOOKFEEL_TAGS = [
-  'Dynamic',
-  'Fun',
-  'Playful',
-  'Modern',
-  'Timeless',
-  'Creative',
-  'Techy',
-  'Fresh',
-  'Formal',
-  'Hipster',
-  'Traditional',
-  'Monochrome',
-  'Bold',
-  'Elegant',
-  'Minimalist',
-  'Artisan'
-];
-
+// Preset profil pengguna demo netral (mode lokal / standalone — tanpa data email internal)
 export const INITIAL_USERS: UserProfile[] = [
   {
-    id: 'usr_lalu',
-    name: 'Lalu Mahendra',
+    id: 'usr_lead_01',
+    name: 'Lead Creative (Demo)',
     role: 'developer',
-    email: 'obeecreatives@gmail.com',
-    division: 'Lead Creative & Systems Dev',
-    avatarText: 'LM'
+    email: 'studio@example.com',
+    division: 'Creative Lead & System',
+    avatarText: 'LC'
   },
   {
-    id: 'usr_aldrien',
-    name: 'Aldrien Andriansyah',
+    id: 'usr_director_01',
+    name: 'Creative Director (Demo)',
     role: 'bendahara',
-    email: 'finance@obeecreatives.com',
-    division: 'Creative Director / Keuangan',
-    avatarText: 'AA'
+    email: 'director@example.com',
+    division: 'Brand Strategy & QA',
+    avatarText: 'CD'
   },
   {
-    id: 'usr_adissa',
-    name: 'Adissa Rifdah Aulia',
+    id: 'usr_designer_01',
+    name: 'Packaging Designer (Demo)',
     role: 'admin',
-    email: 'adissa@obeecreatives.com',
-    division: 'Senior Visual & Photo Lead',
-    avatarText: 'AR'
+    email: 'designer@example.com',
+    division: 'Logo & Packaging Design',
+    avatarText: 'PD'
   },
   {
-    id: 'usr_febrina',
-    name: 'Febrina Putri K',
-    role: 'admin',
-    email: 'febrina@obeecreatives.com',
-    division: 'Branding & Account Specialist',
-    avatarText: 'FP'
-  },
-  {
-    id: 'usr_klien_dawana',
-    name: 'Bpk. Hendro Prayogo',
+    id: 'usr_client_01',
+    name: 'Perwakilan Klien (Demo)',
     role: 'client',
-    email: 'owner@dawanahoney.id',
-    division: 'Klien Brand: Dawana Honey',
-    avatarText: 'HP'
+    email: 'client@example.com',
+    division: 'Brand Owner / Reviewer',
+    avatarText: 'KL'
   }
 ];
 
+// Preset proyek contoh fiktif netral (aman untuk mode standalone / demo / lisensi white-label)
 export const INITIAL_BRIEFS: BriefProject[] = [
   {
-    id: 'proj_dawana_01',
+    id: 'proj_demo_01',
     briefNumber: 'OBEE-2026-001',
-    clientName: 'PT Dawana Herbal Sentosa',
-    brandName: 'Dawana Honey',
-    packageName: 'Full Branding & Foto Produk',
-    category: 'Food & Beverages (Herbal)',
+    clientName: 'CV Rimba Nusantara (Contoh)',
+    brandName: 'Sari Rimba Honey',
+    packageName: 'Full Branding & Kemasan Premium',
+    category: 'Herbal & Wellness',
     status: 'approved',
-    creatorName: 'Adissa Rifdah Aulia',
-    createdAt: '2026-10-12T08:30:00Z',
-    updatedAt: '2026-11-01T14:15:00Z',
+    creatorName: 'Packaging Designer (Demo)',
+    createdAt: '2026-02-18T08:30:00Z',
+    updatedAt: '2026-02-20T14:20:00Z',
     personality: {
       ekonomisMewah: 4,
       feminimMaskulin: 3,
@@ -145,102 +182,100 @@ export const INITIAL_BRIEFS: BriefProject[] = [
       simpleRumit: 2,
       monoFullcolor: 3,
       anakDewasa: 4,
-      funSerius: 3
+      funSerius: 4
     },
-    lookfeel: ['Timeless', 'Fresh', 'Organic', 'Modern', 'Elegant'],
-    jenisLogo: 'Kombinasi Logogram+Logotype',
-    bentukIcon: 'Organik (Tetes Madu & Sarang Lebah Minimalis)',
+    lookfeel: ['Organik', 'Premium', 'Minimalist', 'Elegan'],
+    jenisLogo: 'Kombinasi',
+    bentukIcon: 'Natural / Organik',
     targetMarket: {
-      economy: 'Menengah Atas',
+      economy: 'Premium / Luxury',
       age: 'Dewasa'
     },
     visualPhoto: {
-      character: 'Normal',
+      character: 'Moody / Dramatic',
       ratio: 'Square 1:1'
     },
-    captionStyle: 'Hangat, edukatif manfaat kesehatan, berkelas tanpa kaku.',
-    notes: 'Klien menginginkan visual botol/jar kaca madu yang tampak jernih, keemasan saat terkena cahaya studio, dan label tahan air bernuansa earth-tone.',
-    palette: ['#2F3B25', '#6B7A4A', '#8C5E3C', '#C9B896', '#EDE6D6'],
-    fontDisplay: 'Space Grotesk',
-    fontBody: 'Inter',
-    keywords: ['raw honey', 'artisan', 'earthy', 'pure', 'gold reflection'],
+    captionStyle: 'Storytelling hangat tentang kemurnian madu hutan tropis & proses panen alami.',
+    notes: 'Contoh proyek kemasan botol kaca 250 ml dengan aksen foil emas dan label tahan lembap.',
+    palette: ['#2c221e', '#d97706', '#f59e0b', '#fef3c7', '#ffffff'],
+    fontDisplay: 'Playfair Display',
+    fontBody: 'Plus Jakarta Sans',
+    keywords: ['Pure Honey', 'Raw Nectar', 'Organic', 'Natural', 'Artisan'],
     refImages: [],
     mockupConfig: {
       shape: 'jar',
-      color: '#C9B896',
-      scene: 'studio-light',
+      color: '#d97706',
+      scene: 'kraft',
       logo: null,
-      logoScale: 0.85,
+      logoScale: 0.9,
       logoX: 0,
-      logoY: -8,
+      logoY: -5,
       logoRot: 0,
-      prodName: 'DAWANA',
-      prodTag: 'RAW FOREST HONEY 350G',
-      textFont: 'Space Grotesk',
-      textColor: '#18181a',
-      textSize: 15,
-      textY: 34,
+      prodName: 'SARI RIMBA',
+      prodTag: 'RAW FOREST HONEY • 250 ML',
+      textFont: 'Playfair Display',
+      textColor: '#ffffff',
+      textSize: 16,
+      textY: 28,
       texture: 'kraft-grain',
-      textureOpacity: 0.25,
-      materialStyle: 'glossy',
+      textureOpacity: 25,
+      materialStyle: 'matte',
       windowEnabled: false,
       extraImages: [],
       extraTexts: []
     },
     sceneConfig: {
       items: [
-        { id: 1, shape: 'jar', color: '#2F3B25' },
-        { id: 2, shape: 'box', color: '#C9B896' },
-        { id: 3, shape: 'paperbag', color: '#EDE6D6' }
+        { id: 1, shape: 'jar', color: '#d97706' },
+        { id: 2, shape: 'box', color: '#2c221e' },
+        { id: 3, shape: 'kraftbag', color: '#b45309' }
       ],
       showLogo: true,
-      scene: 'studio-light'
+      scene: 'kraft'
     },
-    approvalNotes: 'Guideline visual, palet warna, dan mockup jar 350g disetujui klien tanpa catatan revisi mayor.',
     packagingSpec: {
-      talentaName: 'Adissa Rifdah Aulia',
-      mentorName: 'Lalu Mahendra (obeecreatives)',
-      businessName: 'CV Dawana Herbal Nusantara',
-      phone: '0812-9876-5432',
-      productName: 'Dawana Raw Forest Honey 350g',
-      pirtNumber: 'P-IRT 2095201010892-28',
-      halalNumber: 'ID52110001892340623',
-      bpomNumber: 'BPOM RI MD 867031002891',
-      producedIn: 'Lombok Barat, Nusa Tenggara Barat - Indonesia',
-      tagline: 'Murni dari Hutan Tropis Nusantara',
-      netto: '350 Gram (Net Weight)',
-      nutritionFacts: 'Takaran Saji 1 sdm (15g): Energi 45 kkal, Gula Alami 12g, Lemak 0g, Natrium 0mg',
-      ingredients: '100% Madu Murni Hutan Alami (Pure Natural Honey)',
-      productPhotoRef: '/public/assets/aistudio/image_246715ec.png',
-      socialMedia: '@dawanahoney · www.dawanahoney.id',
-      targetMarketDesc: 'Keluarga modern, ibu rumah tangga sadar kesehatan, dan profesional muda usia 25-45 tahun.',
-      priceRange: 'Rp 65.000 - Rp 85.000',
-      labelDimensions: '19.5 cm x 7.2 cm (Full Wrap Jar Body)',
-      packagingType: 'Glass Jar Hexagonal dengan Tutup Metal Gold',
-      colorNotes: 'Warm Honey Gold (#F59E0B), Forest Green (#2F3B25), Emas Foil',
-      labelMaterial: 'Stiker Vinyl Matte Waterproof + Hot Stamp Foil Emas',
+      talentaName: 'Packaging Designer (Demo)',
+      mentorName: 'Creative Director (Demo)',
+      businessName: 'CV Rimba Nusantara (Contoh)',
+      phone: '0812-0000-0001',
+      productName: 'Sari Rimba Raw Forest Honey',
+      pirtNumber: '[Contoh / Wajib Verifikasi Klien]',
+      halalNumber: '[Contoh / Wajib Verifikasi Klien]',
+      bpomNumber: '[Contoh / Wajib Verifikasi Klien]',
+      producedIn: 'Indonesia (Contoh Lokasi Produksi)',
+      tagline: '100% Madu Hutan Murni · Panen Lestari',
+      netto: '250 ml / 350 gram',
+      nutritionFacts: 'Energi Total: 60 kkal | Karbohidrat Total: 17g | Gula Alami: 16g (per 21g saji)',
+      ingredients: '100% Madu Hutan Murni Raw (Tanpa Pemanis Tambahan & Tanpa Pengawet).',
+      productPhotoRef: 'Cahaya pagi hangat (golden backlight), alas kayu natural, sendok madu kayu.',
+      socialMedia: '@saririmba.demo · contohbrand.id',
+      targetMarketDesc: 'Keluarga modern & konsumen gaya hidup sehat usia 25–48 tahun.',
+      priceRange: 'Rp 85.000 - Rp 120.000',
+      labelDimensions: '18.5 cm x 6.5 cm (Full Wrap Jar) + Segel Tutup 2.5 cm x 9 cm',
+      packagingType: 'Jar Kaca 250 ml Tutup Metal Hitam Matte + Kotak Giftbox Kraft',
+      colorNotes: 'Coklat Gelap (#2C221E), Amber Madu (#D97706), Emas Foil (#F59E0B), Krem Hangat (#FEF3C7)',
+      labelMaterial: 'Stiker Vinyl Matte Tahan Air + Spot UV Emas',
       logoReadiness: 'Sudah Ada Siap Pakai',
-      accDate: '2026-11-01',
-      accTalentaSignature: 'Adissa Rifdah',
-      accClientSignature: 'Bpk. Hendro Prayogo (Owner)'
+      accDate: '2026-02-20',
+      accTalentaSignature: 'Packaging Designer',
+      accClientSignature: 'Perwakilan Klien'
     },
-    verifiedBy: 'Aldrien Andriansyah (Creative Director)',
-    verifiedAt: '2026-11-01T15:00:00Z',
-    slidesUrl: 'https://docs.google.com/presentation/d/19xwZc-KdbncqukEsPuP_0cXU0tgfAxIGAA7MAEU9qko/edit'
+    verifiedBy: 'Creative Director (Demo)',
+    verifiedAt: '2026-02-20T14:20:00Z'
   },
   {
-    id: 'proj_inovasi_02',
+    id: 'proj_demo_02',
     briefNumber: 'OBEE-2026-002',
-    clientName: 'CV Inovasi Snack Nusantara',
-    brandName: 'Keripik Inovasi',
-    packageName: 'Desain Kemasan & Content Feeds',
+    clientName: 'PT Cemilan Kreasi (Contoh)',
+    brandName: 'Kriuk Rasa Nusantara',
+    packageName: 'Packaging Standing Pouch & Visual Guideline',
     category: 'Snack & Confectionery',
     status: 'waiting_client',
-    creatorName: 'Febrina Putri K',
-    createdAt: '2026-10-24T10:00:00Z',
-    updatedAt: '2026-11-03T11:20:00Z',
+    creatorName: 'Packaging Designer (Demo)',
+    createdAt: '2026-02-22T10:15:00Z',
+    updatedAt: '2026-02-24T11:00:00Z',
     personality: {
-      ekonomisMewah: 3,
+      ekonomisMewah: 2,
       feminimMaskulin: 3,
       tradisionalModern: 5,
       simpleRumit: 2,
@@ -248,111 +283,111 @@ export const INITIAL_BRIEFS: BriefProject[] = [
       anakDewasa: 2,
       funSerius: 1
     },
-    lookfeel: ['Fun', 'Playful', 'Dynamic', 'Bold', 'Fresh'],
-    jenisLogo: 'Logotype Dinamis',
-    bentukIcon: 'Geometris & Maskot Cabai Renyah',
+    lookfeel: ['Playful', 'Modern', 'Clean'],
+    jenisLogo: 'Logotype',
+    bentukIcon: 'Maskot / Karakter',
     targetMarket: {
-      economy: 'Menengah Atas',
+      economy: 'Menengah Bawah',
       age: 'Remaja'
     },
     visualPhoto: {
       character: 'High Key',
       ratio: 'Story / Reels 9:16'
     },
-    captionStyle: 'Santai, gaul, menggoda selera, banyak emoji pedas gurih.',
-    notes: 'Kemasan standing zipper pouch aluminium foil matte dengan jendela produk transparan agar kerenyahan keripik terlihat langsung oleh konsumen.',
-    palette: ['#FF5E36', '#FFAA00', '#2EC4B6', '#011627', '#FDFFFC'],
-    fontDisplay: 'Space Grotesk',
+    captionStyle: 'Santai, ringkas, dan mudah dibaca untuk audiens muda & camilan harian.',
+    notes: 'Fokus keterbacaan rasa & berat bersih dari jarak 1,5 meter di rak minimarket.',
+    palette: ['#ff4d24', '#ffb703', '#2ec4b6', '#011627', '#ffffff'],
+    fontDisplay: 'Syne',
     fontBody: 'Inter',
-    keywords: ['crispy', 'spicy', 'doypack', 'snack attack', 'modern crunch'],
+    keywords: ['Crunchy', 'Spicy', 'Fun', 'Vibrant', 'Youth'],
     refImages: [],
     mockupConfig: {
       shape: 'zipperpouch',
-      color: '#FF5E36',
+      color: '#ff4d24',
       scene: 'studio-light',
       logo: null,
-      logoScale: 0.9,
+      logoScale: 1.0,
       logoX: 0,
-      logoY: -15,
+      logoY: -10,
       logoRot: 0,
-      prodName: 'INOVASI',
-      prodTag: 'KERIPIK TEMPE CRISPY PEDAS DAUN JERUK',
-      textFont: 'Space Grotesk',
-      textColor: '#FDFFFC',
-      textSize: 16,
-      textY: 42,
+      prodName: 'KRIUK RASA',
+      prodTag: 'BALADO PEDAS MANIS • 100G',
+      textFont: 'Syne',
+      textColor: '#ffffff',
+      textSize: 18,
+      textY: 32,
       texture: 'none',
-      textureOpacity: 0.35,
-      materialStyle: 'matte',
+      textureOpacity: 0,
+      materialStyle: 'glossy',
       windowEnabled: true,
       extraImages: [],
       extraTexts: []
     },
     sceneConfig: {
       items: [
-        { id: 1, shape: 'zipperpouch', color: '#FF5E36' },
-        { id: 2, shape: 'standpouch', color: '#FFAA00' },
-        { id: 3, shape: 'flowbag', color: '#2EC4B6' }
+        { id: 1, shape: 'zipperpouch', color: '#ff4d24' },
+        { id: 2, shape: 'zipperpouch', color: '#ffb703' },
+        { id: 3, shape: 'zipperpouch', color: '#2ec4b6' }
       ],
       showLogo: true,
       scene: 'studio-light'
     }
   },
   {
-    id: 'proj_botanica_03',
+    id: 'proj_demo_03',
     briefNumber: 'OBEE-2026-003',
-    clientName: 'Botanica Skincare Lab',
-    brandName: 'Glow Botanicals',
-    packageName: 'Full Brand Identity & Packaging Lineup',
+    clientName: 'Liora Skincare Studio (Contoh)',
+    brandName: 'Liora Botanical Care',
+    packageName: 'Logo Rebranding & Skincare Packaging Set',
     category: 'Skincare & Beauty',
     status: 'review_internal',
-    creatorName: 'Lalu Mahendra',
-    createdAt: '2026-10-28T13:45:00Z',
-    updatedAt: '2026-11-04T07:10:00Z',
+    creatorName: 'Lead Creative (Demo)',
+    createdAt: '2026-02-25T09:00:00Z',
+    updatedAt: '2026-02-25T16:40:00Z',
     personality: {
       ekonomisMewah: 5,
-      feminimMaskulin: 2,
+      feminimMaskulin: 1,
       tradisionalModern: 5,
       simpleRumit: 1,
-      monoFullcolor: 1,
+      monoFullcolor: 2,
       anakDewasa: 4,
       funSerius: 4
     },
-    lookfeel: ['Timeless', 'Minimalist', 'Clean', 'Modern', 'Elegant'],
-    jenisLogo: 'Logotype Clean Minimalis',
-    bentukIcon: 'Inisial / Monogram Presisi',
+    lookfeel: ['Minimalist', 'Feminim', 'Clean', 'Elegan'],
+    jenisLogo: 'Logotype',
+    bentukIcon: 'Geometris',
     targetMarket: {
       economy: 'Premium / Luxury',
       age: 'Dewasa'
     },
     visualPhoto: {
       character: 'Clean Minimalist',
-      ratio: 'Square 1:1'
+      ratio: 'Potrait 4:3'
     },
-    captionStyle: 'Informatif dermatologis, menenangkan, elegan.',
-    notes: 'Kombinasi botol dropper kaca matte dan tube pembersih wajah. Warna dominan off-white, emas sampanye, dan abu arang.',
-    palette: ['#141414', '#5C564C', '#8A8378', '#C9A24B', '#F5F1E8'],
-    fontDisplay: 'Space Grotesk',
+    captionStyle: 'Edukatif, tenang, berbasis manfaat bahan aktif tanpa klaim berlebihan.',
+    notes: 'Kemasan matte lembut dengan aksen huruf bersih dan hierarki komposisi yang mudah dibaca.',
+    palette: ['#1b4332', '#40916c', '#95d5b2', '#d8f3dc', '#ffffff'],
+    fontDisplay: 'Playfair Display',
     fontBody: 'Inter',
-    keywords: ['clean beauty', 'clinical', 'minimalism', 'glass dropper', 'calm'],
+    keywords: ['Clean Beauty', 'Botanical', 'Serene', 'Calm', 'Minimal'],
     refImages: [],
     mockupConfig: {
       shape: 'bottle',
-      color: '#F5F1E8',
-      scene: 'studio-dark',
+      color: '#40916c',
+      scene: 'studio-light',
       logo: null,
-      logoScale: 0.75,
+      logoScale: 0.85,
       logoX: 0,
-      logoY: -10,
+      logoY: -8,
       logoRot: 0,
-      prodName: 'BOTANICALS',
-      prodTag: 'NIACINAMIDE 10% RADIANCE SERUM 30ML',
-      textFont: 'Space Grotesk',
-      textColor: '#141414',
-      textSize: 13,
-      textY: 36,
+      prodName: 'LIORA CARE',
+      prodTag: 'HYDRATING BOTANICAL SERUM • 30 ML',
+      textFont: 'Playfair Display',
+      textColor: '#ffffff',
+      textSize: 15,
+      textY: 30,
       texture: 'linen',
-      textureOpacity: 0.2,
+      textureOpacity: 20,
       materialStyle: 'matte',
       windowEnabled: false,
       extraImages: [],
@@ -360,15 +395,12 @@ export const INITIAL_BRIEFS: BriefProject[] = [
     },
     sceneConfig: {
       items: [
-        { id: 1, shape: 'bottle', color: '#F5F1E8' },
-        { id: 2, shape: 'tube', color: '#8A8378' },
-        { id: 3, shape: 'box', color: '#141414' }
+        { id: 1, shape: 'bottle', color: '#40916c' },
+        { id: 2, shape: 'tube', color: '#95d5b2' },
+        { id: 3, shape: 'jar', color: '#1b4332' }
       ],
       showLogo: true,
-      scene: 'studio-dark'
+      scene: 'studio-light'
     }
   }
 ];
-
-export const DESIGN_PRESETS = PRESETS;
-

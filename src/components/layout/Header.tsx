@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { UserProfile, Role, BriefProject } from '../../types';
 import { PWAInstallButton } from '../pwa/PWAInstallButton';
+import { APP_BRAND } from '../../config/appBrand';
 
 interface HeaderProps {
   isSidebarCollapsed: boolean;
@@ -108,18 +109,33 @@ export const Header: React.FC<HeaderProps> = ({
             {isSidebarCollapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
           </button>
 
-          {/* obeecreatives Logo & Subtitle */}
-          <div className="flex items-center gap-1.5 sm:gap-2 cursor-pointer select-none shrink-0">
-            <div className="flex h-7 w-7 items-center justify-center rounded-full bg-red-600 text-white font-bold text-xs shadow-sm">
-              <span className="font-display">O</span>
-            </div>
+          {/* White-Label Brand Logo & Subtitle */}
+          <div className="flex items-center gap-1.5 sm:gap-2 select-none shrink-0">
+            {APP_BRAND.logoUrl ? (
+              <img
+                src={APP_BRAND.logoUrl}
+                alt={APP_BRAND.appName}
+                referrerPolicy="no-referrer"
+                className="h-7 w-7 rounded-full object-cover"
+              />
+            ) : (
+              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-red-600 text-white font-bold text-xs shadow-sm">
+                <span className="font-display">{APP_BRAND.logoInitial}</span>
+              </div>
+            )}
             <div className="flex flex-col">
-              <div className="flex items-center gap-1 leading-none">
-                <span className="font-display font-bold text-sm sm:text-base text-white tracking-tight">obee</span>
-                <span className="font-display font-bold text-sm sm:text-base text-red-500 tracking-tight">creatives</span>
+              <div className="flex items-center leading-none">
+                <span className="font-display font-bold text-sm sm:text-base text-white tracking-tight">
+                  {APP_BRAND.wordmarkPrefix}
+                </span>
+                {APP_BRAND.wordmarkSuffix && (
+                  <span className="font-display font-bold text-sm sm:text-base text-red-500 tracking-tight">
+                    {APP_BRAND.wordmarkSuffix}
+                  </span>
+                )}
               </div>
               <span className="text-[9px] uppercase tracking-wider text-slate-400 font-medium hidden sm:inline-block">
-                Toolkit &amp; Packaging OS
+                {APP_BRAND.productSubtitle}
               </span>
             </div>
           </div>
@@ -169,33 +185,26 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* Center / Stats Section */}
-        <div className="hidden xl:flex items-center gap-2">
-          {/* Active View Indicator */}
-          <div className="flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-800/60 px-3 py-1 text-xs text-slate-300">
+        {/* Center / Compact Context Info */}
+        <div className="hidden xl:flex items-center gap-3 text-xs text-slate-400">
+          <span className="inline-flex items-center gap-1.5 text-slate-300 font-medium">
             <Layers size={13} className="text-red-400" />
             <span className="capitalize">{activeTab.replace('-', ' ')}</span>
-          </div>
-
-          {/* Pending approval badge */}
+          </span>
           {pendingCount > 0 && (
-            <div className="flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-ping"></span>
-              <span>+{pendingCount} Perlu Review</span>
-            </div>
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="text-amber-300 font-medium">{pendingCount} Perlu Review</span>
+            </>
           )}
-
-          {/* 0.01s Instant Load Badge */}
-          <div className="flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-400">
-            <CheckCircle2 size={12} className="text-emerald-400" />
-            <span>0.01s Instant Cache</span>
-          </div>
+          <span aria-hidden="true">·</span>
+          <span className="text-emerald-400">Simpan Lokal Otomatis</span>
         </div>
 
         {/* Right Section: Actions, Theme, Role Selector */}
         <div className="flex items-center gap-2">
           
-          {/* Headless GAS Button */}
+          {/* Optional Workspace Apps Script Sync Button */}
           <button
             onClick={openGasModal}
             className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition ${
@@ -203,11 +212,10 @@ export const Header: React.FC<HeaderProps> = ({
                 ? 'border-emerald-600/40 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/50' 
                 : 'border-slate-700 bg-slate-800/80 text-slate-300 hover:border-slate-600'
             }`}
-            title="Pengaturan Headless GAS REST API"
+            title="Integrasi Google Apps Script Opsional"
           >
             <Database size={13} className={isGasConnected ? 'text-emerald-400' : 'text-slate-400'} />
-            <span className="hidden sm:inline">Headless GAS</span>
-            <span className={`h-2 w-2 rounded-full ${isGasConnected ? 'bg-emerald-400' : 'bg-slate-500'}`} />
+            <span className="hidden sm:inline">{isGasConnected ? 'Sheet Aktif' : 'Sync Sheet'}</span>
           </button>
 
           {/* Export PDF Button (Full on sm+, icon on mobile) */}
